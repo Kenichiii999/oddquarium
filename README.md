@@ -1,0 +1,91 @@
+# Oddquarium — Prototipe Web
+
+Game akuarium pixel-art kayak Insaniquarium: kasih makan ikan aneh, kumpulin koin,
+beli telur, lawan Mulut Melayang. Prototipe buat ngetes seru/nggaknya, bukan game final.
+
+## Cara main
+
+Buka `index.html` di browser HP/desktop (landscape). Satu file, tanpa internet,
+tanpa install. Phaser 3.90 sudah tertanam di dalam file.
+
+- **Tap air** — jatuhin pelet makanan di titik itu
+- **Tap koin** — ambil koin (masuk penghitung kiri atas)
+- **Tombol Beli Telur** (50 koin) — telur netas jadi ikan random dari 3 spesies
+- **Tap Mulut Melayang** berulang-ulang — nurunin HP-nya sebelum dia makan ikan
+- **Ikon speaker** — mute/unmute
+
+Mulai dengan 100 koin, 2 Mata Tiga, 1 Es Batu, 1 Pelangi, 1 Siput Koin.
+
+## Isi prototipe
+
+- **Tank**: air gradien biru, sinar cahaya, gelembung naik, rumput laut goyang,
+  koral, peti harta, pasir berbintik. Skala responsif (FIT), pixel-art nearest-neighbor.
+- **Mata Tiga** (oranye, tepat 3 mata diagonal): berenang paling cepat, nyamber pelet
+  duluan, koin 10.
+- **Es Batu** (ikan balok es + kristal salju): lambat, koin besar senilai 30.
+- **Pelangi**: warna badannya bergeser terus (8 frame palet), koin 20.
+- **Loop inti**: pelet tenggelam → ikan makan → kenyang + tumbuh sedikit →
+  ikan kenyang jatuhin koin berkala → tap koin buat koleksi. Ikan lapar jadi pucat,
+  lambat, berhenti jatuhin koin (tidak mati di prototipe).
+- **Siput Koin**: jalan di dasar, otomatis ngumpulin koin yang jatuh ke pasir.
+- **Mulut Melayang bersirip**: muncul tiap 45–60 detik (pertama ~40 detik) dengan
+  peringatan, ngejar ikan terdekat, ikan kabur. HP 12 tap, ada bar HP, flash saat
+  kena. Kalau nangkap ikan, ikan dimakan (layar goyang dikit). Kalah = burst 8 koin bonus.
+- **Suara**: blip sintetis WebAudio (makan, koin, kena pukul, peringatan, netas),
+  mulai setelah tap pertama. Tanpa file audio.
+- **Juice**: sparkle koin, ripple pelet, squash ikan saat makan, popup +koin,
+  screen shake kecil saat gigitan musuh.
+
+## File
+
+- `index.html` — game utuh satu file (~1,23 MB, Phaser tertanam)
+- `game.js` — source game (tanpa Phaser) buat dikembangkan
+- `qa.mjs` — script QA headless (Playwright)
+- `screenshots/` — hasil screenshot QA
+
+## QA (2026-12-16, Chromium headless)
+
+- Console error: 0
+- Tap pelet: pelet jatuh dan dimakan ikan ✓
+- Tap koin: saldo naik sesuai nilai ✓
+- Beli telur: ikan bertambah 4 → 5 ✓
+- Musuh spawn, ditap sampai kalah, bonus koin keluar, ikan selamat ✓
+- Belum dites: sentuhan asli di HP Kenichi, performa di Realme 6 Pro, suara
+  (headless tidak bisa dengar), main lama (balance ekonomi jangka panjang)
+
+## Keterbatasan prototipe
+
+- Sprite digambar dari pixel-map di kode, belum se-detail konsep gambar 32-bit.
+- Belum ada: Fishdex, level/tank upgrade, simpan progres, spesies/musuh/pembantu lain.
+- Ekonomi belum dibalance serius (pelet gratis, maks 10 sekaligus).
+
+## Update sprite v2 (2026-12-16)
+
+Kenichi main prototipe v1: gameplay lumayan, tapi "spritenya jelek bgt".
+Semua sprite code-drawn diganti sprite pixel-art detail gaya konsep 32-bit
+(Dave the Diver/Balatro), dibuat pakai image generation lalu di-chroma-key
+(background magenta), di-trim, dan di-embed base64 ke index.html:
+
+- Mata Tiga (tepat 3 mata, terverifikasi zoom), Es Batu (biru vivid, kristal
+  salju), Pelangi (8 frame hue-shift dari sprite dasar), Siput Koin,
+  Mulut Melayang bersirip, koin, telur — plus dekorasi rumput laut, koral,
+  peti harta biar gayanya konsisten.
+- Gameplay TIDAK berubah (kecepatan, nilai koin, HP musuh 12, telur 50).
+  Animasi renang tetap squash/wiggle transform di kode.
+- Sprite PNG ada di `sprites/`; build ulang pakai `python3 build.py`
+  (inline Phaser + base64 sprite ke index.html, sekarang ~2,1 MB).
+- QA ulang: console error 0, tap pelet/koin/telur/musuh semua jalan,
+  screenshot baru di `screenshots/`.
+
+## Update animasi makan (2026-12-16)
+Kenichi: "Ini belum ada animasi makannya ya" — sekarang ada:
+- Frame mulut terbuka per spesies (`mata-eat`, `es-eat`, `pelangi-eat0..7`),
+  hasil edit AI dari sprite v2 di background magenta + chroma-key/despill PIL.
+  Mata Tiga tetap tepat 3 mata di frame makan (verifikasi zoom).
+- Ikan membuka mulut saat mendekati pelet (<82px), lalu lunge, pelet
+  tersedot + mengecil ke titik mulut, 2x chomp (~0,36 dtk) dengan remah
+  cokelat, pulse badan, dan blip makan per chomp.
+- Pelangi: frame makan ikut siklus hue 8 frame yang sama.
+- Angka gameplay tidak berubah. QA: qa-eat.mjs (chomp tertangkap:
+  tex mata-eat, hunger +42, growth naik), qa.mjs regresi lolos, 0 error.
+  Screenshot: screenshots/6-eating.png.
