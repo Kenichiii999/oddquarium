@@ -136,3 +136,27 @@ konsisten per karakter (anchor/mulut tetap sejajar):
   efeknya, laser dmg, mati kelaparan, save lintas reload, reset),
   regresi qa.mjs/qa-eat.mjs/qa-anim.mjs lolos, console error 0.
   Screenshot: 10-upgrades.png, 11-faint.png.
+
+## Paket 2 (2026-12-16): Fishdex + peti harta interaktif
+- Tombol Fishdex 📖 di bar atas (sebelah Beli Telur; ikon mute pindah ke
+  pojok kanan bawah). Modal ensiklopedia 4 kartu: Mata Tiga, Es Batu,
+  Pelangi, Mulut Melayang. Yang sudah dimiliki tampil berwarna +
+  deskripsi lucu + nilai koin + jumlah ditetaskan (dari riwayat save;
+  stok awal terhitung). Yang belum: siluet hitam + tanda tanya.
+  Kartu musuh terbuka setelah Mulut Melayang pertama muncul, menampilkan
+  "Muncul: N× • Kalah: N×" (field `dex` baru di save, save Paket 1
+  dimigrasi otomatis). Gameplay pause selama modal terbuka, tap di luar
+  tombol tutup diblokir.
+- Peti harta kanan bawah interaktif: tiap 90 detik bergetar + gelembung
+  emas + bar hitung mundur + counter 👆 x/5. Tap 5× dalam 5 detik =
+  peti terbuka, menyemburkan 3 koin senilai 20 + 1 mutiara senilai 50
+  (sprite mutiara digambar di kode, popup "Mutiara +50"). Window habis
+  = terkunci lagi, siklus berikutnya 90 detik. Tap peti tidak pernah
+  menjatuhkan pelet; tap saat terkunci memunculkan petunjuk. Timer
+  peti tidak disimpan (per sesi).
+- QA: qa-paket2.mjs (Fishdex fresh/siluet/semua terbuka + hitungan,
+  pause + blokir tap, tutup resume, dex persist lintas reload, peti
+  terkunci tanpa pelet, ready, burst 3×20 + mutiara 50, koleksi
+  mutiara +50, expiry reset), regresi qa.mjs/qa-eat.mjs/qa-anim.mjs/
+  qa-paket1.mjs lolos, console error 0. Screenshot: 12-fishdex.png,
+  13-chest.png.

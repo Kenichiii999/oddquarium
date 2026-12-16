@@ -68,6 +68,10 @@ const Sfx = {
   warn()  { this.blip(220, 0.18, 'triangle', 0.16); setTimeout(()=>this.blip(220,0.18,'triangle',0.16), 220); },
   hatch() { [660,880,1100].forEach((f,i)=>setTimeout(()=>this.blip(f,0.12,'sine',0.12), i*90)); },
   die()   { this.blip(600, 0.5, 'sawtooth', 0.14, -450); },
+  knock() { this.blip(140, 0.09, 'square', 0.12, -40); },
+  chestReady() { [880,1174].forEach((f,i)=>setTimeout(()=>this.blip(f,0.14,'triangle',0.13), i*110)); },
+  chestOpen()  { [659,880,1108,1318].forEach((f,i)=>setTimeout(()=>this.blip(f,0.16,'triangle',0.13), i*95)); },
+  pearl() { [1568,2093].forEach((f,i)=>setTimeout(()=>this.blip(f,0.16,'sine',0.12), i*80)); },
 };
 
 // ---------- sprite art (detailed pixel art, embedded at build time) ----------
@@ -79,6 +83,21 @@ const SPECIES = {
   es:      { name:'Es Batu',   speed:62,  coinValue:30, coinEvery:[13,19], scale:0.95, tex:'es', eatTex:'es-eat', swimRate:0.42 },
   pelangi: { name:'Pelangi',   speed:105, coinValue:20, coinEvery:[11,16], scale:0.95, tex:'pelangi0', eatTex:'pelangi-eat0', swimRate:0.30 },
 };
+
+// Fishdex entries (Paket 2): fish + enemy card
+const FISHDEX = [
+  { key:'mata', tex:'mata', name:'Mata Tiga', coin:'🪙 Koin: 10',
+    desc:'Matanya tiga, jadi dia selalu lihat pelet duluan. Mata yang satu khusus buat ngawasin kamu.' },
+  { key:'es', tex:'es', name:'Es Batu', coin:'🪙 Koin: 30',
+    desc:'Ikan dari kulkas yang kabur. Lambat karena badannya es batu beneran, tapi koinnya paling gede.' },
+  { key:'pelangi', tex:'pelangi0', name:'Pelangi', coin:'🪙 Koin: 20',
+    desc:'Badannya ganti warna terus kayak lampu disko. Kadang nge-glitch — tenang, itu fitur.' },
+  { key:'mouth', tex:'mouth', name:'Mulut Melayang', coin:'🪙 Bonus: 8 × 15 koin', enemy:true,
+    desc:'Mulut raksasa bersirip yang hobi makan ikan orang. Tap dia sampai kabur, bonus koinnya lumayan.' },
+];
+const CHEST_CYCLE = 90;   // seconds between chest ready states
+const CHEST_WINDOW = 5;   // seconds to land 5 taps
+const CHEST_TAPS = 5;
 
 class Tank extends Phaser.Scene {
   constructor() { super('tank'); }
@@ -92,6 +111,8 @@ class Tank extends Phaser.Scene {
     this.coins = save ? save.coins : 100;
     this.upgrades = save ? save.upgrades : { pellet:0, laser:0, capacity:0 };
     this.hatched = save ? save.hatched : {};
+    this.dex = save && save.dex ? save.dex : { mouthSeen:0, mouthKills:0 };
+    this.dexOpen = false;
     this.saveT = 0;
     this.fishes = []; this.pellets = []; this.coinDrops = [];
     this.enemy = null;
@@ -159,6 +180,15 @@ class Tank extends Phaser.Scene {
     g.fillStyle(0xffffff, 0.8); g.fillCircle(6,6,2);
     g.generateTexture('bubble', 16, 16); g.destroy();
 
+    // pearl (chest reward, worth 50)
+    g = this.make.graphics({ add:false });
+    g.fillStyle(0xf3d9e8); g.fillCircle(17,17,15);
+    g.fillStyle(0xfff6fb); g.fillCircle(14,14,11);
+    g.fillStyle(0xffc7dd); g.fillCircle(21,22,7);
+    g.fillStyle(0xffffff); g.fillCircle(11,10,4);
+    g.lineStyle(2, 0xd9a8c4, 0.9); g.strokeCircle(17,17,15);
+    g.generateTexture('pearl', 34, 34); g.destroy();
+
     // sparkle
     g = this.make.graphics({ add:false });
     g.fillStyle(0xfff6b0);
@@ -213,7 +243,18 @@ class Tank extends Phaser.Scene {
     });
     this.add.image(205, SAND_Y + 8, 'coral').setOrigin(0.5, 1).setDepth(3).setScale(0.95);
     this.add.image(745, SAND_Y + 8, 'coral').setOrigin(0.5, 1).setDepth(3).setFlipX(true).setTint(0xffb3c8).setScale(0.95);
-    this.add.image(855, SAND_Y + 10, 'chest').setOrigin(0.5, 1).setDepth(3).setScale(1.0);
+    // interactive treasure chest (Paket 2)
+    const chestSpr = this.add.image(855, SAND_Y + 10, 'chest').setOrigin(0.5, 1).setDepth(3).setScale(1.0);
+    this.chest = { spr: chestSpr, baseX: 855, timer: CHEST_CYCLE, ready: false,
+                   windowT: 0, taps: 0, bubbleT: 0, hintCd: 0 };
+    this.chestBarBg = this.add.rectangle(855, 402, 104, 12, 0x0b2e4a, 0.85)
+      .setDepth(13).setStrokeStyle(2, 0xffd94d).setVisible(false);
+    this.chestBar = this.add.rectangle(855 - 50, 402, 100, 8, 0xffd94d)
+      .setDepth(14).setOrigin(0, 0.5).setVisible(false);
+    this.chestPips = this.add.text(855, 382, '', {
+      fontFamily:'Verdana, sans-serif', fontSize:'19px', fontStyle:'bold', color:'#ffd94d',
+      stroke:'#0b3d5c', strokeThickness:4
+    }).setOrigin(0.5).setDepth(14).setVisible(false);
 
     // surface line + glass frame
     const frame = this.add.graphics().setDepth(40);
@@ -254,9 +295,19 @@ class Tank extends Phaser.Scene {
     this.eggBtn.setSize(204, 54).setInteractive({ useHandCursor:true });
     this.eggBtn.on('pointerdown', (p, x, y, ev) => { ev.stopPropagation(); Sfx.init(); this.buyEgg(); });
 
-    // mute button
-    this.muteBtn = this.add.text(W - 248, 38, '🔊', { fontSize:'30px' })
-      .setOrigin(0.5).setDepth(60).setInteractive({ useHandCursor:true });
+    // Fishdex button (top bar, Paket 2)
+    this.dexBtn = this.add.container(W - 248, 38).setDepth(60);
+    const dbg = this.add.graphics();
+    dbg.fillStyle(0x4a2a7a, 0.95); dbg.fillRoundedRect(-27, -27, 54, 54, 12);
+    dbg.lineStyle(3, 0xc4a8ff, 1); dbg.strokeRoundedRect(-27, -27, 54, 54, 12);
+    const dicon = this.add.text(0, 1, '📖', { fontSize:'30px' }).setOrigin(0.5);
+    this.dexBtn.add([dbg, dicon]);
+    this.dexBtn.setSize(54, 54).setInteractive({ useHandCursor:true });
+    this.dexBtn.on('pointerdown', (p, x, y, ev) => { ev.stopPropagation(); Sfx.init(); this.openFishdex(); });
+
+    // mute button (bottom-right corner)
+    this.muteBtn = this.add.text(W - 14, H - 12, '🔊', { fontSize:'26px' })
+      .setOrigin(1, 1).setDepth(60).setInteractive({ useHandCursor:true });
     this.muteBtn.on('pointerdown', (p, x, y, ev) => {
       ev.stopPropagation(); Sfx.init();
       Sfx.muted = !Sfx.muted;
@@ -333,6 +384,151 @@ class Tank extends Phaser.Scene {
     this.saveGame();
   }
 
+  // ---------- Fishdex (Paket 2) ----------
+  openFishdex() {
+    if (this.dexOpen) return;
+    this.dexOpen = true;
+    const c = this.add.container(0, 0).setDepth(80);
+    this.dexModal = c;
+    const dim = this.add.rectangle(W/2, H/2, W, H, 0x04182b, 0.72).setInteractive();
+    dim.on('pointerdown', (p, x, y, ev) => ev.stopPropagation());
+    const panel = this.add.graphics();
+    panel.fillStyle(0x0e3a5c, 0.98); panel.fillRoundedRect(30, 44, 900, 452, 18);
+    panel.lineStyle(4, 0xc4a8ff, 1); panel.strokeRoundedRect(30, 44, 900, 452, 18);
+    const title = this.add.text(W/2, 80, '📖 Fishdex — Ensiklopedia Ikan Aneh', {
+      fontFamily:'Verdana, sans-serif', fontSize:'27px', fontStyle:'bold', color:'#ffffff'
+    }).setOrigin(0.5);
+    c.add([dim, panel, title]);
+
+    this.dexState = FISHDEX.map((e) => e.enemy
+      ? { key:e.key, owned:this.dex.mouthSeen > 0, count:this.dex.mouthSeen, kills:this.dex.mouthKills }
+      : { key:e.key, owned:(this.hatched[e.key] || 0) > 0, count:this.hatched[e.key] || 0 });
+
+    FISHDEX.forEach((e, i) => {
+      const st = this.dexState[i];
+      const cx = 156 + i * 216, cy = 300;
+      const card = this.add.graphics();
+      card.fillStyle(st.owned ? 0x14507e : 0x0a2c47, 1);
+      card.fillRoundedRect(cx - 102, cy - 178, 204, 356, 14);
+      card.lineStyle(3, st.owned ? 0x7be4ff : 0x3a5a75, 1);
+      card.strokeRoundedRect(cx - 102, cy - 178, 204, 356, 14);
+      const spr = this.add.image(cx, cy - 104, e.tex);
+      spr.setScale(Math.min(164 / spr.width, 118 / spr.height));
+      if (!st.owned) spr.setTintFill(0x0d2233);
+      const name = this.add.text(cx, cy - 30, st.owned ? e.name : '???', {
+        fontFamily:'Verdana, sans-serif', fontSize:'21px', fontStyle:'bold',
+        color: st.owned ? '#ffffff' : '#7d99b3'
+      }).setOrigin(0.5);
+      const desc = this.add.text(cx, cy - 8,
+        st.owned ? e.desc : 'Belum ditemukan.\nTerus main, siapa tahu\nmuncul sendiri!', {
+        fontFamily:'Verdana, sans-serif', fontSize:'15px', color:'#d7ecfa',
+        align:'center', wordWrap:{ width:182 }, lineSpacing:4
+      }).setOrigin(0.5, 0);
+      const coin = this.add.text(cx, cy + 112, st.owned ? e.coin : '🪙 Koin: ?', {
+        fontFamily:'Verdana, sans-serif', fontSize:'16px', fontStyle:'bold', color:'#ffd94d'
+      }).setOrigin(0.5);
+      const count = this.add.text(cx, cy + 142, !st.owned ? ''
+        : e.enemy ? `Muncul: ${st.count}× • Kalah: ${st.kills}×`
+        : `Ditetaskan: ${st.count}×`, {
+        fontFamily:'Verdana, sans-serif', fontSize:'15px', color:'#aef2b0'
+      }).setOrigin(0.5);
+      c.add([card, spr, name, desc, coin, count]);
+      if (!st.owned) {
+        c.add(this.add.text(cx, cy - 104, '?', {
+          fontFamily:'Verdana, sans-serif', fontSize:'64px', fontStyle:'bold', color:'#cfefff'
+        }).setOrigin(0.5));
+      }
+    });
+
+    // close button (big, finger-friendly)
+    const close = this.add.container(896, 80);
+    const cg = this.add.graphics();
+    cg.fillStyle(0xb03050, 1); cg.fillCircle(0, 0, 26);
+    cg.lineStyle(3, 0xffb3c8, 1); cg.strokeCircle(0, 0, 26);
+    const cx2 = this.add.text(0, 0, '✖', { fontSize:'24px', fontStyle:'bold', color:'#ffffff' }).setOrigin(0.5);
+    close.add([cg, cx2]);
+    close.setSize(56, 56).setInteractive({ useHandCursor:true });
+    close.on('pointerdown', (p, x, y, ev) => { ev.stopPropagation(); this.closeFishdex(); });
+    c.add(close);
+    Sfx.blip(880, 0.1, 'triangle', 0.1);
+  }
+
+  closeFishdex() {
+    this.dexOpen = false;
+    if (this.dexModal) { this.dexModal.destroy(); this.dexModal = null; }
+    Sfx.blip(660, 0.09, 'triangle', 0.09);
+  }
+
+  // ---------- treasure chest (Paket 2) ----------
+  updateChest(dt) {
+    const ch = this.chest;
+    if (ch.hintCd > 0) ch.hintCd -= dt;
+    if (!ch.ready) {
+      ch.timer -= dt;
+      if (ch.timer <= 0) {
+        ch.ready = true; ch.windowT = CHEST_WINDOW; ch.taps = 0; ch.bubbleT = 0;
+        this.chestBarBg.setVisible(true); this.chestBar.setVisible(true); this.chestPips.setVisible(true);
+        this.popup(ch.baseX, 352, 'Peti bergetar! Tap 5× cepat!', '#ffd94d');
+        Sfx.chestReady();
+      }
+      return;
+    }
+    ch.windowT -= dt;
+    ch.spr.x = ch.baseX + Math.sin(this.time_ * 45) * 3;
+    ch.spr.rotation = Math.sin(this.time_ * 38) * 0.04;
+    this.chestBar.width = 100 * Math.max(0, ch.windowT / CHEST_WINDOW);
+    this.chestPips.setText('👆 ' + ch.taps + '/' + CHEST_TAPS);
+    ch.bubbleT -= dt;
+    if (ch.bubbleT <= 0) {
+      ch.bubbleT = 0.14;
+      const b = this.add.image(ch.baseX + Phaser.Math.Between(-34, 34), SAND_Y - 78, 'bubble')
+        .setDepth(12).setTint(0xffd94d).setScale(Phaser.Math.FloatBetween(0.5, 0.95)).setAlpha(0.95);
+      this.tweens.add({ targets:b, y:SAND_Y - 150, alpha:0, duration:750, onComplete:() => b.destroy() });
+    }
+    if (ch.windowT <= 0) {
+      this.popup(ch.baseX, 352, 'Peti terkunci lagi…', '#cfefff');
+      this.resetChest();
+    }
+  }
+
+  resetChest() {
+    const ch = this.chest;
+    ch.ready = false; ch.taps = 0; ch.timer = CHEST_CYCLE;
+    ch.spr.x = ch.baseX; ch.spr.rotation = 0;
+    this.chestBarBg.setVisible(false); this.chestBar.setVisible(false); this.chestPips.setVisible(false);
+  }
+
+  tapChest() {
+    const ch = this.chest;
+    Sfx.knock();
+    this.tweens.add({ targets:ch.spr, scaleX:1.12, scaleY:0.9, duration:70, yoyo:true });
+    if (!ch.ready) {
+      if (ch.hintCd <= 0) {
+        ch.hintCd = 2.5;
+        this.popup(ch.baseX, 396, 'Peti terkunci. Tunggu gelembung emas!', '#cfefff');
+      }
+      return;
+    }
+    ch.taps++;
+    this.sparkle(ch.baseX, SAND_Y - 52, 5, [0xffd94d, 0xfff6b0]);
+    this.chestPips.setText('👆 ' + ch.taps + '/' + CHEST_TAPS);
+    if (ch.taps >= CHEST_TAPS) this.openChest();
+  }
+
+  openChest() {
+    const ch = this.chest;
+    this.resetChest();
+    this.popup(ch.baseX, 340, 'Peti terbuka! 🎉', '#ffd94d');
+    this.sparkle(ch.baseX, SAND_Y - 60, 18, [0xffd94d, 0xfff6b0, 0xffffff]);
+    this.tweens.add({ targets:ch.spr, scaleX:1.25, scaleY:1.18, duration:160, yoyo:true, ease:'Back.easeOut' });
+    for (let i = 0; i < 3; i++)
+      this.dropCoin(ch.baseX + (i - 1) * 26, SAND_Y - 84, 20, true,
+        { vy:-190 - i * 25, vx:(i - 1) * 85, thrown:true });
+    this.dropCoin(ch.baseX, SAND_Y - 92, 50, true,
+      { tex:'pearl', pearl:true, vy:-275, vx:0, thrown:true });
+    Sfx.chestOpen();
+  }
+
   // ---------- save ----------
   loadSave() {
     try {
@@ -342,6 +538,9 @@ class Tank extends Phaser.Scene {
       if (!d || typeof d.coins !== 'number' || !d.upgrades || !Array.isArray(d.fish)) return null;
       d.fish = d.fish.filter(f => SPECIES[f.species]);
       d.hatched = d.hatched || {};
+      d.dex = d.dex && typeof d.dex.mouthSeen === 'number'
+        ? { mouthSeen: d.dex.mouthSeen | 0, mouthKills: d.dex.mouthKills | 0 }
+        : { mouthSeen: 0, mouthKills: 0 };   // migrate Paket 1 saves
       for (const k of Object.keys(UPGRADES)) d.upgrades[k] = Phaser.Math.Clamp(d.upgrades[k] | 0, 0, 3);
       return d;
     } catch(e) { return null; }
@@ -354,6 +553,7 @@ class Tank extends Phaser.Scene {
         coins: this.coins,
         upgrades: this.upgrades,
         hatched: this.hatched,
+        dex: this.dex,
         fish: this.fishes.map(f => ({ species:f.species, growth:+f.growth.toFixed(3), hunger:Math.round(f.hunger) })),
       }));
     } catch(e) {}
@@ -418,7 +618,11 @@ class Tank extends Phaser.Scene {
 
   onTap(p) {
     Sfx.init();
+    if (this.dexOpen) return;   // modal open: gameplay paused, taps blocked
     const x = p.worldX, y = p.worldY;
+
+    // treasure chest? (never drops a pellet)
+    if (x > 792 && x < 918 && y > 408 && y < 512) { this.tapChest(); return; }
 
     // enemy hit?
     if (this.enemy && Phaser.Math.Distance.Between(x, y, this.enemy.spr.x, this.enemy.spr.y) < 125) {
@@ -451,18 +655,23 @@ class Tank extends Phaser.Scene {
     Sfx.drop();
   }
 
-  dropCoin(x, y, value, big) {
-    const spr = this.add.image(x, y, 'coin').setDepth(11).setScale(big ? 0.95 : 0.68);
-    this.coinDrops.push({ spr, value, vy: 58, restT: 0, phase: Phaser.Math.FloatBetween(0, 6.28), dead:false });
-    this.sparkle(x, y, 4);
+  dropCoin(x, y, value, big, opts = {}) {
+    const spr = this.add.image(x, y, opts.tex || 'coin').setDepth(11)
+      .setScale(opts.pearl ? 1.15 : big ? 0.95 : 0.68);
+    this.coinDrops.push({ spr, value, vy: opts.vy ?? 58, vx: opts.vx || 0,
+      thrown: !!opts.thrown, pearl: !!opts.pearl,
+      restT: 0, phase: Phaser.Math.FloatBetween(0, 6.28), dead:false });
+    this.sparkle(x, y, 4, opts.pearl ? [0xffc7dd, 0xffffff] : undefined);
   }
 
   collectCoin(coin, byPlayer) {
     if (coin.dead) return;
     coin.dead = true;
     this.updateCoins(coin.value);
-    this.popup(coin.spr.x, coin.spr.y - 18, '+' + coin.value, '#ffd94d');
-    this.sparkle(coin.spr.x, coin.spr.y, 6);
+    this.popup(coin.spr.x, coin.spr.y - 18,
+      coin.pearl ? 'Mutiara +' + coin.value : '+' + coin.value,
+      coin.pearl ? '#ffc7dd' : '#ffd94d');
+    this.sparkle(coin.spr.x, coin.spr.y, 6, coin.pearl ? [0xffc7dd, 0xffffff] : undefined);
     if (!byPlayer) this.sparkle(this.snail.spr.x, this.snail.spr.y - 30, 5, [0xfff6b0, 0xffd94d]); // snail pickup sparkle
     const target = byPlayer ? { x: 42, y: 36 } : { x: this.snail.spr.x, y: this.snail.spr.y - 24 };
     this.tweens.add({
@@ -470,7 +679,7 @@ class Tank extends Phaser.Scene {
       duration: 380, ease: 'Quad.easeIn',
       onComplete: () => coin.spr.destroy()
     });
-    Sfx.coin();
+    if (coin.pearl) Sfx.pearl(); else Sfx.coin();
   }
 
   sparkle(x, y, n, tints) {
@@ -532,6 +741,8 @@ class Tank extends Phaser.Scene {
     this.enemyBar = this.add.rectangle(0, 0, 116, 8, 0xff3355).setDepth(22).setOrigin(0, 0.5);
     this.popup(W/2, 150, '⚠ MULUT MELAYANG DATANG! Tap dia!', '#ff8fab');
     Sfx.warn();
+    this.dex.mouthSeen++;
+    this.saveGame();
   }
 
   hitEnemy(x, y) {
@@ -560,6 +771,7 @@ class Tank extends Phaser.Scene {
         this.dropCoin(x + Phaser.Math.Between(-70, 70), y + Phaser.Math.Between(-40, 40), 15, false);
       this.popup(x, y - 80, 'Kabur! Bonus koin!', '#aef2b0');
       Sfx.die();
+      this.dex.mouthKills++;
       e.spr.destroy(); this.enemyBarBg.destroy(); this.enemyBar.destroy();
       this.enemy = null;
       this.enemyTimer = Phaser.Math.Between(45, 60);
@@ -569,6 +781,7 @@ class Tank extends Phaser.Scene {
 
   // ---------- main loop ----------
   update(time, deltaMs) {
+    if (this.dexOpen) return;   // Fishdex modal pauses gameplay
     const dt = Math.min(deltaMs / 1000, 0.05);
     this.time_ += dt;
     if (this.pelletCooldown > 0) this.pelletCooldown -= dt;
@@ -601,11 +814,18 @@ class Tank extends Phaser.Scene {
     // fish
     for (const f of this.fishes) this.updateFish(f, dt);
 
-    // coins sink / rest / fade
+    // coins sink / rest / fade (chest coins+pearl are thrown up first)
     for (const c of this.coinDrops) {
       if (c.dead) continue;
-      c.spr.scaleX = (c.spr.scaleY) * Math.abs(Math.cos(this.time_ * 4 + c.phase)) * 0.9 + 0.1;
-      if (c.spr.y < SAND_Y + 22) {
+      c.spr.scaleX = c.pearl
+        ? c.spr.scaleY * (0.88 + 0.12 * Math.cos(this.time_ * 4 + c.phase))
+        : (c.spr.scaleY) * Math.abs(Math.cos(this.time_ * 4 + c.phase)) * 0.9 + 0.1;
+      if (c.thrown) {
+        c.vy = Math.min(58, c.vy + 320 * dt);
+        c.spr.x += c.vx * dt;
+        c.vx *= Math.max(0, 1 - 1.8 * dt);
+      }
+      if (c.spr.y < SAND_Y + 22 || c.vy < 0) {
         c.spr.y += c.vy * dt;
       } else {
         c.restT += dt;
@@ -615,8 +835,9 @@ class Tank extends Phaser.Scene {
     }
     this.coinDrops = this.coinDrops.filter(c => !c.dead || c.spr.active);
 
-    // snail
+    // snail + treasure chest
     this.updateSnail(dt);
+    this.updateChest(dt);
 
     // enemy
     if (!this.enemy) {
