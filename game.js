@@ -3,6 +3,14 @@ const W = 960, H = 540;
 const SURFACE_Y = 86;          // water surface
 const SAND_Y = 492;            // top of sand
 const EGG_COST = 50;
+const PELLET_COST = 2;
+const STARVE_DEATH = 25;       // seconds in pale phase before fainting
+const SAVE_KEY = 'oddquarium-save-v1';
+const UPGRADES = {
+  pellet:   { label:'🍖 Pelet',    prices:[100,250,500], satiety:[42,58,76,96], growth:[0.035,0.05,0.07,0.095], tex:['pellet','pellet','pellet2','pellet3'] },
+  laser:    { label:'⚡ Laser',    prices:[150,350,700], dmg:[1,2,3,4] },
+  capacity: { label:'🧺 Kapasitas', prices:[80,200,400],  cap:[5,8,12,16] },
+};
 
 
 // ---------- sprite maps (facing right) ----------
@@ -62,7 +70,11 @@ class Tank extends Phaser.Scene {
   }
 
   create() {
-    this.coins = 100;
+    const save = this.loadSave();
+    this.coins = save ? save.coins : 100;
+    this.upgrades = save ? save.upgrades : { pellet:0, laser:0, capacity:0 };
+    this.hatched = save ? save.hatched : {};
+    this.saveT = 0;
     this.fishes = []; this.pellets = []; this.coinDrops = [];
     this.enemy = null;
     this.enemyTimer = 40;           // first enemy ~40s in
@@ -73,12 +85,21 @@ class Tank extends Phaser.Scene {
     this.buildTank();
     this.buildUI();
 
-    // starting stock: 2 Mata Tiga, 1 Es Batu, 1 Pelangi + snail
-    this.spawnFish('mata', 260, 240);
-    this.spawnFish('mata', 420, 320);
-    this.spawnFish('es', 640, 220);
-    this.spawnFish('pelangi', 520, 380);
+    if (save && save.fish.length) {
+      save.fish.forEach((fd, i) => {
+        const f = this.spawnFish(fd.species, 180 + (i * 137) % 620, 210 + (i * 83) % 220);
+        f.growth = fd.growth; f.hunger = fd.hunger;
+      });
+    } else {
+      // starting stock: 2 Mata Tiga, 1 Es Batu, 1 Pelangi
+      this.spawnFish('mata', 260, 240);
+      this.spawnFish('mata', 420, 320);
+      this.spawnFish('es', 640, 220);
+      this.spawnFish('pelangi', 520, 380);
+      if (!save) for (const f of this.fishes) this.hatched[f.species] = (this.hatched[f.species] || 0) + 1;
+    }
     this.spawnSnail();
+    this.refreshUpgradeUI();
 
     this.input.on('pointerdown', (p) => this.onTap(p));
 
@@ -99,6 +120,20 @@ class Tank extends Phaser.Scene {
     g.fillStyle(0x6b4423); g.fillCircle(8,8,7);
     g.fillStyle(0x8a5a2b); g.fillCircle(6,6,4);
     g.generateTexture('pellet', 16, 16); g.destroy();
+
+    // pellet Lv2: moss green
+    g = this.make.graphics({ add:false });
+    g.fillStyle(0x3d6b1f); g.fillCircle(8,8,7);
+    g.fillStyle(0x6fae3f); g.fillCircle(6,6,4);
+    g.fillStyle(0xa8d97a); g.fillCircle(5,5,2);
+    g.generateTexture('pellet2', 16, 16); g.destroy();
+
+    // pellet Lv3: gold crystal
+    g = this.make.graphics({ add:false });
+    g.fillStyle(0xd9940d); g.fillTriangle(8,0, 15,8, 8,16); g.fillTriangle(8,0, 1,8, 8,16);
+    g.fillStyle(0xffd94d); g.fillTriangle(8,2, 12,8, 8,14); g.fillTriangle(8,2, 4,8, 8,14);
+    g.fillStyle(0xfff3b0); g.fillCircle(8,7,2);
+    g.generateTexture('pellet3', 18, 18); g.destroy();
 
     // bubble
     g = this.make.graphics({ add:false });
@@ -209,11 +244,107 @@ class Tank extends Phaser.Scene {
       Sfx.muted = !Sfx.muted;
       this.muteBtn.setText(Sfx.muted ? '🔇' : '🔊');
     });
+
+    // upgrade buttons (top bar, between coin counter and mute)
+    this.upBtns = {};
+    Object.keys(UPGRADES).forEach((key, i) => {
+      const cx = 304 + i * 152;
+      const c = this.add.container(cx, 38).setDepth(60);
+      const g = this.add.graphics();
+      const label = this.add.text(0, 0, '', {
+        fontFamily:'Verdana, sans-serif', fontSize:'16px', fontStyle:'bold',
+        color:'#ffffff', align:'center'
+      }).setOrigin(0.5);
+      c.add([g, label]);
+      c.setSize(148, 54).setInteractive({ useHandCursor:true });
+      c.on('pointerdown', (p, x, y, ev) => { ev.stopPropagation(); Sfx.init(); this.buyUpgrade(key); });
+      this.upBtns[key] = { c, g, label };
+    });
+
+    // reset data (bottom-left, two-tap confirm)
+    this.resetArm = 0;
+    this.resetBtn = this.add.text(14, H - 12, 'Reset Data', {
+      fontFamily:'Verdana, sans-serif', fontSize:'14px', color:'#cfefff',
+      backgroundColor:'rgba(11,46,74,0.75)', padding:{ x:8, y:5 }
+    }).setOrigin(0, 1).setDepth(60).setInteractive({ useHandCursor:true });
+    this.resetBtn.on('pointerdown', (p, x, y, ev) => {
+      ev.stopPropagation();
+      if (this.resetArm > 0) {
+        try { localStorage.removeItem(SAVE_KEY); } catch(e) {}
+        location.reload();
+      } else {
+        this.resetArm = 3;
+        this.resetBtn.setText('Yakin reset? Tap lagi').setColor('#ff8fab');
+      }
+    });
+  }
+
+  refreshUpgradeUI() {
+    if (!this.upBtns) return;
+    for (const [key, def] of Object.entries(UPGRADES)) {
+      const lv = this.upgrades[key];
+      const maxed = lv >= 3;
+      const price = maxed ? null : def.prices[lv];
+      const afford = !maxed && this.coins >= price;
+      const { g, label, c } = this.upBtns[key];
+      g.clear();
+      g.fillStyle(maxed ? 0x555f6b : afford ? 0x7a4a12 : 0x3a3f47, 0.95);
+      g.fillRoundedRect(-74, -27, 148, 54, 12);
+      g.lineStyle(3, maxed ? 0x9aa5b1 : afford ? 0xffc24d : 0x6b7684, 1);
+      g.strokeRoundedRect(-74, -27, 148, 54, 12);
+      label.setText(maxed ? `${def.label} Lv${lv}\nMAX` : `${def.label} Lv${lv}→${lv+1}\n${price} koin`);
+      c.setAlpha(maxed || afford ? 1 : 0.72);
+    }
+  }
+
+  buyUpgrade(key) {
+    const def = UPGRADES[key], lv = this.upgrades[key];
+    if (lv >= 3) return;
+    const price = def.prices[lv];
+    if (this.coins < price) {
+      this.popup(this.upBtns[key].c.x, 84, 'Koin kurang!', '#ff8fab');
+      Sfx.blip(200, 0.15, 'square', 0.08);
+      return;
+    }
+    this.upgrades[key]++;
+    this.updateCoins(-price);
+    this.popup(this.upBtns[key].c.x, 84, def.label + ' Lv' + this.upgrades[key] + '!', '#aef2b0');
+    this.sparkle(this.upBtns[key].c.x, 38, 8);
+    Sfx.hatch();
+    this.refreshUpgradeUI();
+    this.saveGame();
+  }
+
+  // ---------- save ----------
+  loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      if (!d || typeof d.coins !== 'number' || !d.upgrades || !Array.isArray(d.fish)) return null;
+      d.fish = d.fish.filter(f => SPECIES[f.species]);
+      d.hatched = d.hatched || {};
+      for (const k of Object.keys(UPGRADES)) d.upgrades[k] = Phaser.Math.Clamp(d.upgrades[k] | 0, 0, 3);
+      return d;
+    } catch(e) { return null; }
+  }
+
+  saveGame() {
+    if (!this.fishes) return;
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({
+        coins: this.coins,
+        upgrades: this.upgrades,
+        hatched: this.hatched,
+        fish: this.fishes.map(f => ({ species:f.species, growth:+f.growth.toFixed(3), hunger:Math.round(f.hunger) })),
+      }));
+    } catch(e) {}
   }
 
   updateCoins(n) {
     this.coins += n;
     this.coinText.setText(String(this.coins));
+    this.refreshUpgradeUI();
     this.tweens.add({ targets:this.coinText, scale:1.25, duration:90, yoyo:true });
   }
 
@@ -226,7 +357,7 @@ class Tank extends Phaser.Scene {
       wanderX: x, wanderY: y, wanderT: 0, phase: Phaser.Math.FloatBetween(0, 6.28),
       frameT: 0, frame: 0, baseScale: sp.scale, eatT: 0, nearPellet: false, mouthOpen: false,
       swimT: Phaser.Math.FloatBetween(0, 0.3), swimFrame: 0, hungry: false,
-      fullT: 0, pendingCoin: null,
+      fullT: 0, pendingCoin: null, starveT: 0,
       glitchT: Phaser.Math.FloatBetween(2.5, 5), glitch: 0,
       sparkleT: Phaser.Math.FloatBetween(1.5, 3),
     };
@@ -260,7 +391,9 @@ class Tank extends Phaser.Scene {
         this.tweens.add({ targets: fish.spr, scale: fish.baseScale * fish.growth, duration: 450, ease: 'Back.easeOut' });
         this.sparkle(x, 300, 10);
         this.popup(x, 250, SPECIES[species].name + '!', '#aef2b0');
+        this.hatched[species] = (this.hatched[species] || 0) + 1;
         Sfx.hatch();
+        this.saveGame();
       }
     });
   }
@@ -271,7 +404,7 @@ class Tank extends Phaser.Scene {
 
     // enemy hit?
     if (this.enemy && Phaser.Math.Distance.Between(x, y, this.enemy.spr.x, this.enemy.spr.y) < 125) {
-      this.hitEnemy();
+      this.hitEnemy(x, y);
       return;
     }
     // coin collect?
@@ -283,14 +416,16 @@ class Tank extends Phaser.Scene {
     if (best) { this.collectCoin(best, true); return; }
 
     // drop pellet (only in water area, below UI)
-    if (y > 70 && this.pelletCooldown <= 0 && this.pellets.length < 10) {
+    if (y > 70 && this.pelletCooldown <= 0 && this.pellets.length < UPGRADES.capacity.cap[this.upgrades.capacity]) {
+      const cost = Math.min(PELLET_COST, this.coins); // free at 0 coins: no soft-lock
+      if (cost > 0) this.updateCoins(-cost);
       this.dropPellet(Phaser.Math.Clamp(x, 40, W - 40));
       this.pelletCooldown = 0.22;
     }
   }
 
   dropPellet(x) {
-    const spr = this.add.image(x, SURFACE_Y + 6, 'pellet').setDepth(9);
+    const spr = this.add.image(x, SURFACE_Y + 6, UPGRADES.pellet.tex[this.upgrades.pellet]).setDepth(9);
     this.pellets.push({ spr, vy: 46 });
     // ripple
     const rip = this.add.ellipse(x, SURFACE_Y + 2, 12, 4).setStrokeStyle(2, 0xbfeaff, 0.9).setDepth(8);
@@ -381,11 +516,20 @@ class Tank extends Phaser.Scene {
     Sfx.warn();
   }
 
-  hitEnemy() {
+  hitEnemy(x, y) {
     const e = this.enemy;
     if (!e) return;
-    e.hp -= 1;
+    const dmg = UPGRADES.laser.dmg[this.upgrades.laser];
+    e.hp -= dmg;
     Sfx.hit();
+    // laser flash from tap point, bigger with level
+    const fx = this.add.graphics().setDepth(35);
+    fx.lineStyle(2 + dmg * 2, 0x7be4ff, 0.9);
+    fx.lineBetween(x ?? e.spr.x, (y ?? e.spr.y) - 130, e.spr.x, e.spr.y);
+    fx.fillStyle(0xffffff, 0.85); fx.fillCircle(e.spr.x, e.spr.y, 14 + dmg * 9);
+    this.tweens.add({ targets: fx, alpha: 0, duration: 160, onComplete: () => fx.destroy() });
+    this.sparkle(e.spr.x, e.spr.y, 3 + dmg * 3, [0x7be4ff, 0xffffff, 0xffd94d]);
+    if (dmg > 1) this.popup(e.spr.x, e.spr.y - 70, '-' + dmg, '#7be4ff');
     e.spr.setTintFill(0xffffff);
     this.time.delayedCall(70, () => { if (this.enemy) e.spr.clearTint(); });
     this.tweens.add({ targets: e.spr, scale: 0.85, duration: 60, yoyo: true });
@@ -401,6 +545,7 @@ class Tank extends Phaser.Scene {
       e.spr.destroy(); this.enemyBarBg.destroy(); this.enemyBar.destroy();
       this.enemy = null;
       this.enemyTimer = Phaser.Math.Between(45, 60);
+      this.saveGame();
     }
   }
 
@@ -409,6 +554,12 @@ class Tank extends Phaser.Scene {
     const dt = Math.min(deltaMs / 1000, 0.05);
     this.time_ += dt;
     if (this.pelletCooldown > 0) this.pelletCooldown -= dt;
+    this.saveT += dt;
+    if (this.saveT >= 2) { this.saveT = 0; this.saveGame(); }
+    if (this.resetArm > 0) {
+      this.resetArm -= dt;
+      if (this.resetArm <= 0) this.resetBtn.setText('Reset Data').setColor('#cfefff');
+    }
 
     // ambience
     for (const b of this.bubbles) {
@@ -462,6 +613,10 @@ class Tank extends Phaser.Scene {
     const sp = SPECIES[f.species];
     f.hunger = Math.max(0, f.hunger - dt * 1.15);
     const hungry = f.hunger < 30;
+    if (hungry) {
+      f.starveT += dt;
+      if (f.starveT >= STARVE_DEATH) { this.faintFish(f); return; }
+    } else f.starveT = 0;
 
     // choose target: flee enemy > nearest pellet (if hungry-ish) > wander
     let tx = null, ty = null, speedMul = 1;
@@ -599,6 +754,27 @@ class Tank extends Phaser.Scene {
     }
   }
 
+  faintFish(f) {
+    this.fishes = this.fishes.filter(x => x !== f);
+    this.popup(f.spr.x, f.spr.y - 44, SPECIES[f.species].name + ' pingsan kelaparan!', '#ff8fab');
+    Sfx.die();
+    f.spr.clearTint();
+    this.tweens.add({
+      targets: f.spr, y: SURFACE_Y + 26, rotation: Math.PI, alpha: 0.55,
+      duration: 2200, ease: 'Sine.easeOut',
+      onComplete: () => {
+        for (let i = 0; i < 6; i++) {
+          const b = this.add.image(f.spr.x + Phaser.Math.Between(-30, 30), SURFACE_Y + 18, 'bubble')
+            .setDepth(14).setScale(Phaser.Math.FloatBetween(0.6, 1.1));
+          this.tweens.add({ targets: b, y: SURFACE_Y - 6, alpha: 0, duration: 500, onComplete: () => b.destroy() });
+        }
+        this.sparkle(f.spr.x, SURFACE_Y + 20, 6, [0xffffff, 0xbfeaff]);
+        f.spr.destroy();
+      }
+    });
+    this.saveGame();
+  }
+
   mouthPoint(f) {
     const dir = f.spr.flipX ? -1 : 1;
     return { x: f.spr.x + dir * 58 * f.growth, y: f.spr.y + 6 * f.growth };
@@ -621,8 +797,9 @@ class Tank extends Phaser.Scene {
     const idx = this.pellets.indexOf(pellet);
     if (idx < 0) return;
     this.pellets.splice(idx, 1);
-    f.hunger = Math.min(100, f.hunger + 42);
-    f.growth = Math.min(1.3, f.growth + 0.035);
+    f.hunger = Math.min(100, f.hunger + UPGRADES.pellet.satiety[this.upgrades.pellet]);
+    f.growth = Math.min(1.3, f.growth + UPGRADES.pellet.growth[this.upgrades.pellet]);
+    f.starveT = 0;
     f.eatT = 0.36;                       // chomp sequence (2 chomps)
     // lunge toward the pellet
     const dx = pellet.spr.x - f.spr.x, dy = pellet.spr.y - f.spr.y;
@@ -717,6 +894,7 @@ class Tank extends Phaser.Scene {
       this.popup(prey.spr.x, prey.spr.y - 44, SPECIES[prey.species].name + ' dimakan!', '#ff8fab');
       prey.spr.destroy();
       this.fishes = this.fishes.filter(f => f !== prey);
+      this.saveGame();
       e.hp = Math.min(e.maxHp, e.hp + 2); // eating heals it a bit
     }
   }

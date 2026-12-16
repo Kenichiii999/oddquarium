@@ -116,3 +116,23 @@ konsisten per karakter (anchor/mulut tetap sejajar):
   (contact sheet), 8-anim-tank.png, 9-snail-hide.png.
 - index.html sekarang ~3,3 MB (14 sprite frame baru, 8 di antaranya hue
   Pelangi pose B).
+
+## Paket 1 (2026-12-16): ekonomi, upgrade, auto-save
+- Pelet berharga 2 koin (gratis saat koin 0, anti soft-lock). Ikan yang
+  dibiarkan di fase pucat (hunger < 30) selama 25 detik pingsan:
+  mengambang terbalik ke permukaan, poof gelembung, hilang. Makan
+  mereset timer kelaparan.
+- Bar upgrade di atas (sebelah Beli Telur), 3 tombol Lv0-3:
+  Pelet (100/250/500: cokelat -> hijau lumut -> kristal emas, kenyang
+  42/58/76/96, growth lebih cepat), Laser Tap (150/350/700: damage tap
+  ke Mulut Melayang 1/2/3/4 + kilatan laser), Kapasitas Pelet
+  (80/200/400: maks pelet di layar 5/8/12/16; basis turun dari 10 ke 5
+  sesuai spec).
+- Auto-save localStorage `oddquarium-save-v1`: koin, ikan hidup + ukuran
+  + hunger, level upgrade, riwayat spesies ditetaskan. Simpan tiap 2 dtk
+  + saat beli/tetas/mati. Tombol Reset Data pojok kiri bawah, konfirmasi
+  dua tap.
+- QA: qa-paket1.mjs (biaya pelet, gratis di 0, cap, beli upgrade +
+  efeknya, laser dmg, mati kelaparan, save lintas reload, reset),
+  regresi qa.mjs/qa-eat.mjs/qa-anim.mjs lolos, console error 0.
+  Screenshot: 10-upgrades.png, 11-faint.png.

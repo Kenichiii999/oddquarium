@@ -57,7 +57,12 @@ await page.screenshot({ path: '/home/hatch/workspace/oddquarium/screenshots/3-af
 
 // spawn enemy now, screenshot, tap it to death
 await page.evaluate(() => { window.__odd.enemyTimer = 0; });
-await page.waitForTimeout(3500);
+// headless runs slow: wait until enemy is actually on-screen before tapping
+for (let i = 0; i < 40; i++) {
+  const x = await page.evaluate(() => window.__odd.enemy ? window.__odd.enemy.spr.x : null);
+  if (x !== null && x > 160 && x < 800) break;
+  await page.waitForTimeout(500);
+}
 const enemyState = await page.evaluate(() => {
   const s = window.__odd;
   return s.enemy ? { hp: s.enemy.hp, x: Math.round(s.enemy.spr.x), y: Math.round(s.enemy.spr.y) } : null;
