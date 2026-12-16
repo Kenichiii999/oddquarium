@@ -89,3 +89,30 @@ Kenichi: "Ini belum ada animasi makannya ya" — sekarang ada:
 - Angka gameplay tidak berubah. QA: qa-eat.mjs (chomp tertangkap:
   tex mata-eat, hunger +42, growth naik), qa.mjs regresi lolos, 0 error.
   Screenshot: screenshots/6-eating.png.
+
+## Update animasi multi-frame (saran Gemini, 2026-12-16)
+Kenichi: "Coba saran dari gemini ini untuk dicoba dlu" — sprite sheet
+multi-frame per karakter, semua menghadap kanan + flip scaleX, kanvas
+konsisten per karakter (anchor/mulut tetap sejajar):
+- **Mata Tiga**: swim A/B (ekor bergantian, sirip samping naik di B),
+  `mata-hungry` (pucat, cemberut, 3 mata melirik ke atas), chomp (frame
+  makan lama), `mata-full` (pipi menggembung + mata senyum sebelum koin
+  jatuh; koin jatuh 0,38 dtk setelah puff mulai). Tepat 3 mata di SEMUA
+  frame, terverifikasi zoom contact sheet.
+- **Es Batu**: swim A/B kaku (rate lambat 0,42 dtk + snap rotasi kecil),
+  kilau cahaya menyapu sisik kristal tiap ~2-4 dtk, partikel embun/salju
+  di mulut saat makan. Skill glow opsional dilewati.
+- **Pelangi**: swim A/B ekor panjang bergelombang berbalik (8 frame hue
+  per pose: pelangi0-7 + pelangiB0-7), percikan warna-warni saat makan,
+  glitch RGB blink (ghost merah/biru offset 3px + jitter) tiap 3-6 dtk.
+- **Siput Koin**: crawl A/B (badan memanjang <-> cangkang tertarik maju),
+  SEMBUNYI total di cangkang selama musuh ada (berhenti jalan & ngumpulin),
+  sparkle emas saat ambil koin.
+- Frame baru hasil edit AI dari sprite v2 (magenta + chroma-key/despill),
+  dinormalisasi ke kanvas base per karakter. Angka gameplay tidak berubah.
+- QA: qa-anim.mjs (swim bergantian 3 spesies, hungry tex, mata-full
+  sebelum koin, glitch, crawl, hide/unhide siput), qa.mjs + qa-eat.mjs
+  regresi lolos, console error 0. Screenshot: 7-swim-frames.png
+  (contact sheet), 8-anim-tank.png, 9-snail-hide.png.
+- index.html sekarang ~3,3 MB (14 sprite frame baru, 8 di antaranya hue
+  Pelangi pose B).
