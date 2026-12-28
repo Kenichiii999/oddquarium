@@ -135,34 +135,34 @@ export const FISH_CATALOG = [
   { id: 'sendok', name: 'Ikan Sendok', rarity: 'Common', price: 50, unlockStage: 1, frame: 'common',
     cerita: 'Selalu siap makan, bahkan sebelum peletnya jatuh. Badannya yang mengilap membuatnya merasa bintang dapur.',
     hint: 'Selesaikan Stage 1 untuk membuka kartu Ikan Sendok.', stat: 'Koin kecil bronze · rajin makan',
-    parts: ['cast/sendok/dewasa/sendok-dewasa-ekor.webp', 'cast/sendok/dewasa/sendok-dewasa-sirip-renang.webp', 'cast/sendok/dewasa/sendok-dewasa-sirip-punggung.webp', 'cast/sendok/dewasa/sendok-dewasa-badan-mata-terbuka.webp'],
+    parts: ['cast/sendok/dewasa/sendok-dewasa-ekor.webp', 'cast/sendok/dewasa/sendok-dewasa-sirip-renang.webp', 'cast/sendok/dewasa/sendok-dewasa-badan-mata-terbuka.webp'],
     blink: 'cast/sendok/dewasa/sendok-dewasa-badan-mata-tertutup.webp',
-    // Sama persis DEFS.sendok di cast.js (dewasa): canvas total 1188x455,
+    // Sama persis DEFS.sendok di cast.js (dewasa; fin atas menyatu di
+    // badan utuh, diam — revert Kenichi 2026-12-29): canvas 1188x455,
     // pusat bbox (430,228); per part [w,h,pivotX,pivotY,originX,originY].
     layout: { canvas: [1188, 455], center: [430, 228], parts: [
       [491, 299, 131, 252, 0.60, 0.52],   // ekor
       [371, 232, 717, 351, 0.62, 0.55],   // sirip renang
-      [1024, 403, 195, 185, 0.19, 0.46],  // sirip punggung (goyang halus)
       [1024, 403, 512, 202, 0.5, 0.5],    // badan sendok
     ] } },
   { id: 'jam', name: 'Ikan Jam Dinding', rarity: 'Uncommon', price: 150, unlockStage: 2, frame: 'uncommon',
     cerita: 'Tidak pernah telat makan — jarum di wajahnya selalu menunjuk jam makan. Kenyang sedikit, langsung “ding!”.',
     hint: 'Capai Stage 2 dan temukan ikan yang selalu tepat waktu.', stat: 'Koin perak teratur · tenang',
-    parts: ['cast/jam/dewasa-ekor.webp', 'cast/jam/dewasa-sirip-punggung.webp', 'cast/jam/dewasa-badan.webp', 'cast/jam/dewasa-sirip-renang.webp', 'cast/jam/dewasa-jarum-pendek.webp', 'cast/jam/dewasa-jarum-panjang.webp'],
-    blink: 'cast/jam/dewasa-badan-mata-tertutup.webp', bodyIndex: 2,
+    parts: ['cast/jam/dewasa-ekor.webp', 'cast/jam/dewasa-badan.webp', 'cast/jam/dewasa-sirip-renang.webp', 'cast/jam/dewasa-jarum-pendek.webp', 'cast/jam/dewasa-jarum-panjang.webp'],
+    blink: 'cast/jam/dewasa-badan-mata-tertutup.webp', bodyIndex: 1,
     layout: { canvas: [1313, 1180], center: [333, 590], parts: [
-      [623, 790, 289, 642, 0.983, 0.504], [989, 1069, 198, 299, 0.20, 0.28], [989, 1069, 495, 535, 0.5, 0.5],
+      [623, 790, 289, 642, 0.983, 0.504], [989, 1069, 495, 535, 0.5, 0.5],
       [287, 246, 485, 941, 0.938, 0.027], [228, 73, 550, 629, 0.140, 0.536],
       [307, 84, 550, 629, 0.122, 0.537],
     ] } },
   { id: 'lampu', name: 'Ikan Lampu Meja', rarity: 'Rare', price: 400, unlockStage: 3, frame: 'rare',
     cerita: 'Menyala paling terang saat perutnya kenyang. Kap lampunya dibuka lebar-lebar, bangga sekali.',
     hint: 'Capai Stage 3 untuk menyalakan kartu ikan bercahaya ini.', stat: 'Koin gold bercahaya · nafsu besar',
-    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-sirip-punggung.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-redup.webp'],
-    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 4,
+    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-redup.webp'],
+    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 3,
     layout: { canvas: [1410, 755], center: [453, 378], parts: [
       [286, 286, 940, 510, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
-      [174, 222, 208, 545, 0.82, 0.05], [1158, 681, 301, 395, 0.26, 0.58], [1158, 681, 579, 341, 0.5, 0.5],
+      [174, 222, 208, 545, 0.82, 0.05], [1158, 681, 579, 341, 0.5, 0.5],
       [120, 171, 940, 510, 0.5, 0.62, 45] // bohlam di dalam bolongan kap,
     ] } },
   { id: 'celengan', name: 'Ikan Celengan', rarity: 'Epic', price: 800, unlockStage: 4, frame: 'epic',
@@ -259,16 +259,16 @@ export const FISH_GROWTH_STAGES = [
   { id: 'raja', label: 'Dewasa', w: 238, maxH: 188 },
 ];
 const FISH_STAGE_PARTS = {
-  sendok: ['tail', 'fin', 'dorsal', 'body'],
-  jam: ['tail', 'dorsal', 'body', 'fin', 'hand-short', 'hand-long'],
-  lampu: ['glow', 'tail', 'fin', 'dorsal', 'body', 'bulb-dim'],
+  sendok: ['tail', 'fin', 'body'],
+  jam: ['tail', 'body', 'fin', 'hand-short', 'hand-long'],
+  lampu: ['glow', 'tail', 'fin', 'body', 'bulb-dim'],
   celengan: ['tail', 'fill50', 'body', 'fin'],
   koper: ['tail', 'interior', 'body', 'puller', 'fin'],
 };
 const FISH_STAGE_ROLE = {
-  sendok: ['ekor', 'sirip-renang', 'sirip-punggung', 'badan'],
-  jam: ['ekor', 'sirip-punggung', 'badan', 'sirip-renang', 'jarum', 'jarum'],
-  lampu: ['cahaya', 'ekor', 'sirip-renang', 'sirip-punggung', 'badan', 'bohlam'],
+  sendok: ['ekor', 'sirip-renang', 'badan'],
+  jam: ['ekor', 'badan', 'sirip-renang', 'jarum', 'jarum'],
+  lampu: ['cahaya', 'ekor', 'sirip-renang', 'badan', 'bohlam'],
   celengan: ['ekor', 'isi', 'badan', 'sirip-renang'],
   koper: ['ekor', 'interior', 'badan', 'puller', 'sirip-renang'],
 };
@@ -280,15 +280,6 @@ const FISH_BODY_H_RATIO = {
   celengan: { anak: 385 / 376, dewasa: 1, raja: 370 / 376 },
   koper: { anak: 542 / 552, dewasa: 1, raja: 534 / 552 },
 };
-// Pivot pangkal sirip atas per tahap (fraksi canvas badan, sama dengan
-// DORSAL_PIVOT cast.js). Layout katalog memakai pivot dewasa; tahap lain
-// HARUS diganti pivotnya, kalau tidak sirip berputar di titik salah dan
-// terlihat putus dari badan (Kenichi 2026-12-29).
-const FISH_DORSAL_PIVOT = {
-  sendok: { anak: [0.30, 0.36], dewasa: [0.19, 0.46], raja: [0.20, 0.50] },
-  jam: { anak: [0.50, 0.25], dewasa: [0.20, 0.28], raja: [0.13, 0.44] },
-  lampu: { anak: [0.48, 0.30], dewasa: [0.26, 0.58], raja: [0.20, 0.56] },
-};
 export function fishStageEntry(entry, stageId) {
   const suffixes = FISH_STAGE_PARTS[entry.id];
   if (!suffixes || !entry.layout) return entry;
@@ -297,17 +288,14 @@ export function fishStageEntry(entry, stageId) {
   const layout = { canvas: entry.layout.canvas, center: entry.layout.center,
     parts: entry.layout.parts.map((lp, i) => {
       const copy = [...lp];
-      // badan + sirip punggung (canvas sama) dikoreksi tinggi tahapnya
-      if (i === bodyIdx || (['sendok', 'jam', 'lampu'].includes(entry.id) && i === bodyIdx - 1)
-        || (entry.id === 'celengan' && i === 1)) copy[1] = lp[1] * ratio;
+      // badan dikoreksi tinggi tahapnya (fin atas menyatu di badan)
+      if (i === bodyIdx || (entry.id === 'celengan' && i === 1)) copy[1] = lp[1] * ratio;
       return copy;
     }) };
-  const pivot = FISH_DORSAL_PIVOT[entry.id]?.[stageId];
-  if (pivot) {
-    const d = layout.parts[bodyIdx - 1], b = layout.parts[bodyIdx];
-    d[4] = pivot[0]; d[5] = pivot[1];
-    d[2] = b[2] - b[0] / 2 + pivot[0] * d[0];
-    d[3] = b[3] - b[1] / 2 + pivot[1] * d[1];
+  // Ekor Sendok Anak geometri aslinya (605x315 pivot 0,46/0,50, sama
+  // dengan cast.js) — geometri dewasa bikin buntut keluar-keluar.
+  if (entry.id === 'sendok' && stageId === 'anak') {
+    layout.parts[0] = [605, 315, 87, 202, 0.46, 0.5];
   }
   return { ...entry, layout, stageId,
     parts: FISH_STAGE_ROLE[entry.id].map(r => `fishdex-stage/${r}.webp`),
@@ -505,12 +493,11 @@ export class OddquariumUI {
         } else if (swim && /sirip-renang/.test(partPath)) {
           const a0 = im.angle; im.setAngle(a0 + 14);
           this.scene.tweens.add({ targets: im, angle: a0 - 22, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 70 });
-        } else if (swim && /sirip-punggung/.test(partPath)
-          && !(entry.id === 'jam' && entry.stageId === 'anak')) {
-          // Jam Anak fin atas diam (lonceng di atasnya, Kenichi
-          // 2026-12-29). Ikan lain +-3,5 derajat sprite fin bersih
-          // siluet ketat; helper tetap +-8 (part sirip asli terpisah).
-          const amp = /helper/.test(partPath) ? 8 : 3.5;
+        } else if (swim && /helper-.*sirip-punggung/.test(partPath)) {
+          // Sirip punggung helper Sapu/Bel part asli terpisah, tetap
+          // goyang +-8. Fin atas ikan menyatu di badan utuh, diam
+          // (revert Kenichi 2026-12-29).
+          const amp = 8;
           const a0 = im.angle; im.setAngle(a0 - amp);
           this.scene.tweens.add({ targets: im, angle: a0 + amp, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 80 });
         } else if (swim && /bilah-(atas|bawah)/.test(partPath)) {
@@ -561,7 +548,7 @@ export class OddquariumUI {
       // Renang TERLIHAT di tempat, badan ANTI GOYANG (Kenichi): arah hadap
       // tetap, TANPA balik arah, TANPA drift x, TANPA tilt rig, TANPA
       // squash badan. Gerak renang murni dari wag ekor ±16°, paddle sirip
-      // renang, sirip punggung, + karakter (bilah/cahaya/jarum) di atas.
+      // renang + karakter (bilah/cahaya/jarum) di atas.
     } else {
       this.scene.tweens.add({ targets: c, x: x + 7, angle: 2, duration: 1900 + phase * 210, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 130 });
     }

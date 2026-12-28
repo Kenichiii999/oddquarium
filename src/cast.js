@@ -45,10 +45,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // key texture -> file di assets/fish/
 const STAGES = ['anak', 'dewasa', 'raja'];
 const PART_SUFFIX = {
-  sendok: ['body', 'blink', 'eat', 'tail', 'fin', 'dorsal'],
-  jam: ['body', 'blink', 'tail', 'fin', 'dorsal', 'hand-long', 'hand-short',
-        'left-body', 'left-blink', 'left-tail', 'left-fin', 'left-dorsal', 'left-hand-long', 'left-hand-short'],
-  lampu: ['body', 'blink', 'tail', 'fin', 'dorsal', 'bulb-dim', 'bulb-bright', 'glow'],
+  sendok: ['body', 'blink', 'eat', 'tail', 'fin'],
+  jam: ['body', 'blink', 'tail', 'fin', 'hand-long', 'hand-short',
+        'left-body', 'left-blink', 'left-tail', 'left-fin', 'left-hand-long', 'left-hand-short'],
+  lampu: ['body', 'blink', 'tail', 'fin', 'bulb-dim', 'bulb-bright', 'glow'],
   celengan: ['body', 'blink', 'tail', 'fin', 'fill0', 'fill25', 'fill50', 'fill75', 'fill100'],
   koper: ['body', 'blink', 'eat', 'interior', 'puller', 'tail', 'fin',
           'left-body', 'left-blink', 'left-eat', 'left-interior', 'left-puller', 'left-tail', 'left-fin'],
@@ -70,15 +70,9 @@ const BODY_H = {
   koper: { anak: 542, dewasa: 552, raja: 534 },
 };
 
-// Sirip atas (dorsal) Sendok/Jam/Lampu part terpisah hasil ekstrak sprite
-// badan (scripts/build_dorsal_fish.py): goyang halus seperti helper
-// (Kenichi 2026-12-28), di Fishdex + gameplay. Pivot pangkal per tahap
-// (fraksi canvas badan); canvas part = canvas badan penuh.
-const DORSAL_PIVOT = {
-  sendok: { anak: [0.30, 0.36], dewasa: [0.19, 0.46], raja: [0.20, 0.50] },
-  jam: { anak: [0.50, 0.25], dewasa: [0.20, 0.28], raja: [0.13, 0.44] },
-  lampu: { anak: [0.48, 0.30], dewasa: [0.26, 0.58], raja: [0.20, 0.56] },
-};
+// Sirip atas Sendok/Jam/Lampu menyatu di sprite badan utuh dan DIAM
+// (Kenichi 2026-12-29: versi part dorsal gerak malah rusak, di-revert
+// ke sebelum diganti-ganti; scripts/build_revert_dorsal.py).
 
 // Part: [role, key, w, h, pivotX, pivotY, originX, originY, extra?]
 // w/h + pivot dalam px master; urutan array = layer belakang -> depan.
@@ -90,7 +84,6 @@ const DEFS = {
     parts: [
       P('tail', 'tail', 491, 299, 131, 252, 0.60, 0.52),
       P('fin', 'fin', 371, 232, 717, 351, 0.62, 0.55),
-      P('dorsal', 'dorsal', 1024, 403, 195, 185, 0.19, 0.46),
       P('body', null, 1024, 403, 512, 202, 0.5, 0.5),
     ],
   },
@@ -98,7 +91,6 @@ const DEFS = {
     factor: 0.95, canvasW: 1312, center: [333, 535], mouth: [811, 629], mouthLeft: [-145, 629],
     parts: [
       P('tail', 'tail', 623, 790, 289, 642, 0.983, 0.504),
-      P('dorsal', 'dorsal', 989, 1069, 198, 299, 0.20, 0.28),
       P('body', null, 989, 1069, 495, 535, 0.5, 0.5),
       P('fin', 'fin', 287, 246, 485, 941, 0.938, 0.027),
       P('handShort', 'hand-short', 228, 73, 550, 629, 0.140, 0.536),
@@ -106,7 +98,6 @@ const DEFS = {
     ],
     partsLeft: [
       P('tail', 'left-tail', 623, 790, 377, 642, 0.015, 0.504),
-      P('dorsal', 'left-dorsal', 989, 1069, 468, 299, 0.80, 0.28),
       P('body', null, 989, 1069, 171, 535, 0.5, 0.5),
       P('fin', 'left-fin', 287, 246, 181, 941, 0.060, 0.027),
       P('handShort', 'left-hand-short', 228, 73, 116, 629, 0.857, 0.536),
@@ -119,7 +110,6 @@ const DEFS = {
       P('glow', 'glow', 286, 286, 940, 510, 0.5, 0.5, { alpha: 0.5 }),
       P('tail', 'tail', 463, 375, 174, 419, 0.92, 0.52),
       P('fin', 'fin', 174, 222, 208, 545, 0.82, 0.05),
-      P('dorsal', 'dorsal', 1158, 681, 301, 395, 0.26, 0.58),
       P('body', null, 1158, 681, 579, 341, 0.5, 0.5),
       // bohlam DI DALAM bolongan kap (Kenichi 2026-12-29: sebelumnya
       // menggantung di luar rim kap); mulut tetap 950,477.
@@ -254,19 +244,20 @@ export function createCast(scene, opts = {}) {
           fish.parts[p.r] = img;
           flip.add(img);
         } else if (img.texture.key !== key) img.setTexture(key);
-        const hCorr = (p.r === 'body' || p.r === 'fill' || p.r === 'dorsal')
+        const hCorr = (p.r === 'body' || p.r === 'fill')
           ? BODY_H[fish.type][fish.stage] / BODY_H[fish.type].dewasa : 1;
-        // dorsal: pivot pangkal asli tahap ini (kiri = mirror x)
-        let ox = p.ox, oy = p.oy, px = p.px, py = p.py;
-        if (p.r === 'dorsal' && DORSAL_PIVOT[fish.type]) {
-          const [fx, fy] = DORSAL_PIVOT[fish.type][fish.stage];
-          ox = left ? 1 - fx : fx; oy = fy;
-          px = (left ? 1 - fx : fx) * p.w + (list.find(q => q.r === 'body').px - p.w / 2);
-          py = fy * p.h * hCorr + (list.find(q => q.r === 'body').py - p.h * hCorr / 2);
+        // Ekor Sendok Anak geometri aslinya sendiri (pivots.json
+        // parts-final: 605x315, offset -191,54 dari origin badan,
+        // pivot 0,46/0,50), BUKAN geometri dewasa di DEFS — pakai
+        // geometri dewasa buntut Anak keluar-keluar dari belakang
+        // gagang (Kenichi 2026-12-29).
+        let pw = p.w, ph = p.h, ox = p.ox, oy = p.oy, px = p.px, py = p.py;
+        if (fish.type === 'sendok' && fish.stage === 'anak' && p.r === 'tail') {
+          pw = 605; ph = 315; ox = 0.46; oy = 0.5; px = 87; py = 202;
         }
         img.setOrigin(ox, oy)
           .setPosition((px - def.center[0]) * s, (py - def.center[1]) * s)
-          .setDisplaySize(p.w * s, p.h * hCorr * s)
+          .setDisplaySize(pw * s, ph * hCorr * s)
           .setAlpha(p.alpha ?? 1);
         img.rotation = ((p.angle ?? 0) * Math.PI) / 180;
         img.baseSX = img.scaleX; img.baseSY = img.scaleY; img.baseAngle = img.rotation;
@@ -326,7 +317,7 @@ export function createCast(scene, opts = {}) {
     const body = fish.parts.body;
     if (body && body.texture.key !== key) body.setTexture(key);
     // Sendok varian eat = badan sprite baru (senyum hilang, mulut
-    // terbuka; sirip punggung part dorsal terpisah tetap goyang), TAPI ekor bercabang + sirip
+    // terbuka; sirip atas menyatu di badan utuh, diam), TAPI ekor bercabang + sirip
     // renang layered TIDAK ada di sprite eat — keduanya harus tetap
     // tampil dan wag/paddle saat makan (arahan Kenichi: buntut hilang).
     // Sirip layered posisinya di bawah badan, jadi tidak dobel dengan
@@ -654,14 +645,8 @@ export function createCast(scene, opts = {}) {
         tail.x = tail.baseX + wagLag * 7 * fish.s;
         tail.y = tail.baseY + wag * 5 * fish.s;
       }
-      const dorsal = fish.parts.dorsal;
-      // Jam Anak: fin atas TIDAK digerakkan (di atasnya lonceng alarm,
-      // Kenichi 2026-12-29). Lainnya goyang halus +-3,2 derajat dengan
-      // sprite fin bersih siluet ketat (build_dorsal_clean.py, tanpa
-      // skirt smear biru kotor).
-      if (dorsal) dorsal.rotation = dorsal.baseAngle
-        + (fish.type === 'jam' && fish.stage === 'anak'
-          ? 0 : Math.sin(fish.phase - 0.5) * 0.055);
+      // Fin atas tidak digerakkan: menyatu di sprite badan utuh
+      // (revert Kenichi 2026-12-29).
       if (fin) {
         fin.rotation = fin.baseAngle + Math.sin(fish.phase + 1.3) * 0.32;
         fin.scaleY = fin.baseSY * (1 - 0.12 * Math.abs(Math.sin(fish.phase + 1.3)));
