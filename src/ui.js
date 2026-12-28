@@ -160,10 +160,14 @@ export const FISH_CATALOG = [
     hint: 'Capai Stage 3 untuk menyalakan kartu ikan bercahaya ini.', stat: 'Koin gold bercahaya · nafsu besar',
     // Sprite UTUH NYALA tanpa sinar luar (disetujui Kenichi 2026-12-29);
     // Fishdex/shop selalu NYALA, gameplay idle MATI. Glow alpha 0.
-    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-badan.webp'],
-    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 1,
+    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp',
+      'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-badan.webp'],
+    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 3,
     layout: { canvas: [1024, 480], center: [512, 240], parts: [
-      [300, 300, 880, 305, 0.5, 0.5, 0, 0], [1024, 480, 512, 240, 0.5, 0.5],
+      [300, 300, 880, 305, 0.5, 0.5, 0, 0],
+      [1024, 480, 261, 277, 261 / 1024, 277 / 480],
+      [1024, 480, 253, 353, 253 / 1024, 353 / 480],
+      [1024, 480, 512, 240, 0.5, 0.5],
     ] } },
   { id: 'celengan', name: 'Ikan Celengan', rarity: 'Epic', price: 800, unlockStage: 4, frame: 'epic',
     cerita: 'Makan lewat slot di kepalanya dan menabung koin di dalam badan. Penuh? Burst seperti pesta tabungan!',
@@ -261,14 +265,14 @@ export const FISH_GROWTH_STAGES = [
 const FISH_STAGE_PARTS = {
   sendok: ['tail', 'fin', 'body'],
   jam: ['tail', 'body', 'fin', 'hand-short', 'hand-long'],
-  lampu: ['glow', 'body'],
+  lampu: ['glow', 'tail', 'fin', 'body'],
   celengan: ['tail', 'fill50', 'body', 'fin'],
   koper: ['tail', 'interior', 'body', 'puller', 'fin'],
 };
 const FISH_STAGE_ROLE = {
   sendok: ['ekor', 'sirip-renang', 'badan'],
   jam: ['ekor', 'badan', 'sirip-renang', 'jarum', 'jarum'],
-  lampu: ['cahaya', 'badan'],
+  lampu: ['cahaya', 'ekor', 'sirip-renang', 'badan'],
   celengan: ['ekor', 'isi', 'badan', 'sirip-renang'],
   koper: ['ekor', 'interior', 'badan', 'puller', 'sirip-renang'],
 };
@@ -302,6 +306,14 @@ export function fishStageEntry(entry, stageId) {
   if (entry.id === 'lampu') {
     const ls = { anak: [880, 300], dewasa: [880, 305], raja: [925, 360] }[stageId];
     if (ls) { layout.parts[0][2] = ls[0]; layout.parts[0][3] = ls[1]; }
+    // ekor/sirip renang canvas-utuh: pivot per tahap + tinggi tahap
+    // (sama LAMPU_STAGE cast.js, preview renang pertama)
+    const piv = { anak: [[229, 273], [287, 340]], dewasa: [[261, 277], [253, 353]],
+      raja: [[267, 287], [363, 367]] }[stageId];
+    if (piv) [1, 2].forEach((i, j) => {
+      const h = 480 * ratio;
+      layout.parts[i] = [1024, h, piv[j][0], piv[j][1], piv[j][0] / 1024, piv[j][1] / h];
+    });
   }
   return { ...entry, layout, stageId,
     parts: FISH_STAGE_ROLE[entry.id].map(r => `fishdex-stage/${r}.webp`),

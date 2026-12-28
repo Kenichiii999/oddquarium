@@ -48,7 +48,7 @@ const PART_SUFFIX = {
   sendok: ['body', 'blink', 'eat', 'tail', 'fin'],
   jam: ['body', 'blink', 'tail', 'fin', 'hand-long', 'hand-short',
         'left-body', 'left-blink', 'left-tail', 'left-fin', 'left-hand-long', 'left-hand-short'],
-  lampu: ['body', 'blink', 'glow', 'off'], // sprite UTUH nyala/mati, tanpa part pisah
+  lampu: ['body', 'blink', 'glow', 'off', 'tail', 'fin'], // nyala/mati + ekor/sirip renang (preview renang pertama)
   celengan: ['body', 'blink', 'tail', 'fin', 'fill0', 'fill25', 'fill50', 'fill75', 'fill100'],
   koper: ['body', 'blink', 'eat', 'interior', 'puller', 'tail', 'fin',
           'left-body', 'left-blink', 'left-eat', 'left-interior', 'left-puller', 'left-tail', 'left-fin'],
@@ -78,9 +78,11 @@ const BODY_H = {
 // part bohlam pisah/glow sinar. Per tahap hanya posisi mulut (pusat
 // bulb di kap), master px canvas sprite utuh 1024 lebar.
 const LAMPU_STAGE = {
-  anak: { glow: [880, 300], mouth: [880, 300] },
-  dewasa: { glow: [880, 305], mouth: [880, 305] },
-  raja: { glow: [925, 360], mouth: [925, 360] },
+  // tail/fin pivot master (preview renang pertama qa/lampu-animasi-renang,
+  // pivot sprite 768 diskala ke canvas 1024 x BODY_H tahap)
+  anak: { glow: [880, 300], mouth: [880, 300], tail: [229, 273], fin: [287, 340] },
+  dewasa: { glow: [880, 305], mouth: [880, 305], tail: [261, 277], fin: [253, 353] },
+  raja: { glow: [925, 360], mouth: [925, 360], tail: [267, 287], fin: [363, 367] },
 };
 
 // Sirip atas Sendok/Jam/Lampu menyatu di sprite badan utuh dan DIAM
@@ -122,6 +124,10 @@ const DEFS = {
     factor: 1.0, canvasW: 1024, center: [512, 240], mouth: [880, 305],
     parts: [
       P('glow', 'glow', 300, 300, 880, 305, 0.5, 0.5, { alpha: 0 }), // tanpa sinar luar
+      // ekor + sirip renang di BELAKANG badan (preview renang pertama);
+      // geometri per tahap di buildParts (LAMPU_STAGE)
+      P('tail', 'tail', 1024, 480, 261, 277, 261 / 1024, 277 / 480),
+      P('fin', 'fin', 1024, 480, 253, 353, 253 / 1024, 353 / 480),
       P('body', null, 1024, 480, 512, 240, 0.5, 0.5),
     ],
   },
@@ -269,6 +275,14 @@ export function createCast(scene, opts = {}) {
         if (fish.type === 'lampu' && p.r === 'glow') {
           const ls = LAMPU_STAGE[fish.stage];
           px = ls.glow[0]; py = ls.glow[1];
+        }
+        // Lampu ekor/sirip canvas-utuh: pivot per tahap, tinggi ikut
+        // BODY_H tahap (sama koreksi badan) biar nempel persis preview.
+        if (fish.type === 'lampu' && (p.r === 'tail' || p.r === 'fin')) {
+          const ls = LAMPU_STAGE[fish.stage];
+          pw = 1024; ph = BODY_H.lampu[fish.stage];
+          px = ls[p.r][0]; py = ls[p.r][1];
+          ox = px / 1024; oy = py / ph;
         }
         img.setOrigin(ox, oy)
           .setPosition((px - def.center[0]) * s, (py - def.center[1]) * s)
@@ -653,16 +667,16 @@ export function createCast(scene, opts = {}) {
         // Kenichi 2026-12-28): rotasi pangkal + ekor memendek scaleX saat
         // menyapu ke samping + geser pangkal kecil, seperti helper.
         const wagLag = Math.sin(fish.phase - 0.7);
-        tail.rotation = tail.baseAngle + wag * 0.20;
-        tail.scaleX = tail.baseSX * (1 - 0.26 * Math.abs(wagLag));
+        tail.rotation = tail.baseAngle + wag * (fish.type === 'lampu' ? 0.175 : 0.20);
+        tail.scaleX = tail.baseSX * (1 - (fish.type === 'lampu' ? 0.18 : 0.26) * Math.abs(wagLag));
         tail.scaleY = tail.baseSY * (1 + 0.06 * Math.abs(wag));
-        tail.x = tail.baseX + wagLag * 7 * fish.s;
-        tail.y = tail.baseY + wag * 5 * fish.s;
+        tail.x = tail.baseX + (fish.type === 'lampu' ? 0 : wagLag * 7 * fish.s);
+        tail.y = tail.baseY + (fish.type === 'lampu' ? 0 : wag * 5 * fish.s);
       }
       // Fin atas tidak digerakkan: menyatu di sprite badan utuh
       // (revert Kenichi 2026-12-29).
       if (fin) {
-        fin.rotation = fin.baseAngle + Math.sin(fish.phase + 1.3) * 0.32;
+        fin.rotation = fin.baseAngle + Math.sin(fish.phase + 1.3) * (fish.type === 'lampu' ? 0.244 : 0.32);
         fin.scaleY = fin.baseSY * (1 - 0.12 * Math.abs(Math.sin(fish.phase + 1.3)));
       }
       fish.bob.y = Math.sin(fish.bobPhase) * 3.2;
