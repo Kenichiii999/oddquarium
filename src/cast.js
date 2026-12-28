@@ -653,7 +653,12 @@ export function createCast(scene, opts = {}) {
         tail.y = tail.baseY + wag * 5 * fish.s;
       }
       const dorsal = fish.parts.dorsal;
-      if (dorsal) dorsal.rotation = dorsal.baseAngle + Math.sin(fish.phase - 0.5) * 0.10;
+      // Jam Anak: fin atas TIDAK digerakkan (di atasnya lonceng alarm,
+      // Kenichi 2026-12-29). Lainnya goyang halus +-3,2 derajat saja +
+      // skirt pangkal (build_dorsal_skirt.py) supaya tidak putus.
+      if (dorsal) dorsal.rotation = dorsal.baseAngle
+        + (fish.type === 'jam' && fish.stage === 'anak'
+          ? 0 : Math.sin(fish.phase - 0.5) * 0.055);
       if (fin) {
         fin.rotation = fin.baseAngle + Math.sin(fish.phase + 1.3) * 0.32;
         fin.scaleY = fin.baseSY * (1 - 0.12 * Math.abs(Math.sin(fish.phase + 1.3)));

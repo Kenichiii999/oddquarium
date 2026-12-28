@@ -280,6 +280,15 @@ const FISH_BODY_H_RATIO = {
   celengan: { anak: 385 / 376, dewasa: 1, raja: 370 / 376 },
   koper: { anak: 542 / 552, dewasa: 1, raja: 534 / 552 },
 };
+// Pivot pangkal sirip atas per tahap (fraksi canvas badan, sama dengan
+// DORSAL_PIVOT cast.js). Layout katalog memakai pivot dewasa; tahap lain
+// HARUS diganti pivotnya, kalau tidak sirip berputar di titik salah dan
+// terlihat putus dari badan (Kenichi 2026-12-29).
+const FISH_DORSAL_PIVOT = {
+  sendok: { anak: [0.30, 0.36], dewasa: [0.19, 0.46], raja: [0.20, 0.50] },
+  jam: { anak: [0.50, 0.25], dewasa: [0.20, 0.28], raja: [0.13, 0.44] },
+  lampu: { anak: [0.48, 0.30], dewasa: [0.26, 0.58], raja: [0.20, 0.56] },
+};
 export function fishStageEntry(entry, stageId) {
   const suffixes = FISH_STAGE_PARTS[entry.id];
   if (!suffixes || !entry.layout) return entry;
@@ -293,7 +302,14 @@ export function fishStageEntry(entry, stageId) {
         || (entry.id === 'celengan' && i === 1)) copy[1] = lp[1] * ratio;
       return copy;
     }) };
-  return { ...entry, layout,
+  const pivot = FISH_DORSAL_PIVOT[entry.id]?.[stageId];
+  if (pivot) {
+    const d = layout.parts[bodyIdx - 1], b = layout.parts[bodyIdx];
+    d[4] = pivot[0]; d[5] = pivot[1];
+    d[2] = b[2] - b[0] / 2 + pivot[0] * d[0];
+    d[3] = b[3] - b[1] / 2 + pivot[1] * d[1];
+  }
+  return { ...entry, layout, stageId,
     parts: FISH_STAGE_ROLE[entry.id].map(r => `fishdex-stage/${r}.webp`),
     textureKeys: suffixes.map(suf => `fish-${entry.id}-${stageId}-${suf}`),
     blinkKey: `fish-${entry.id}-${stageId}-blink` };
@@ -443,7 +459,7 @@ export class OddquariumUI {
   // arah hadap tetap, wag ekor besar/sirip + blink. Badan ANTI GOYANG
   // (Kenichi: animasi ikan good tapi badan begoyang): tanpa sway/tilt/
   // drift/squash badan, bob badan nyaris nol — yang bergerak ekor/sirip.
-  _actor(entry, x, y, w, { locked = false, phase = 0, maxH = 999, swim = 0 } = {}) {
+  _actor(entry, x, y, w, { locked = false, phase = 0, maxH = 999, swim = 0, still = false } = {}) {
     const c = this.scene.add.container(x, y);
     const rig = this.scene.add.container(0, 0); c.add(rig);
     const fit = (key) => { // muat dalam kotak w x maxH, proporsi utuh
@@ -489,9 +505,14 @@ export class OddquariumUI {
         } else if (swim && /sirip-renang/.test(partPath)) {
           const a0 = im.angle; im.setAngle(a0 + 14);
           this.scene.tweens.add({ targets: im, angle: a0 - 22, duration: 320, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 70 });
-        } else if (swim && /sirip-punggung/.test(partPath)) {
-          const a0 = im.angle; im.setAngle(a0 - 8);
-          this.scene.tweens.add({ targets: im, angle: a0 + 8, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 80 });
+        } else if (swim && /sirip-punggung/.test(partPath)
+          && !(entry.id === 'jam' && entry.stageId === 'anak')) {
+          // Jam Anak fin atas diam (lonceng di atasnya, Kenichi
+          // 2026-12-29). Ikan lain +-3,5 derajat + skirt pangkal supaya
+          // tidak putus; helper tetap +-8 (part sirip asli terpisah).
+          const amp = /helper/.test(partPath) ? 8 : 3.5;
+          const a0 = im.angle; im.setAngle(a0 - amp);
+          this.scene.tweens.add({ targets: im, angle: a0 + amp, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 80 });
         } else if (swim && /bilah-(atas|bawah)/.test(partPath)) {
           // Gunting: dua bilah cekrek berlawanan arah.
           const a0 = im.angle, dir = /atas/.test(partPath) ? 1 : -1;
@@ -528,10 +549,15 @@ export class OddquariumUI {
       }
     }
     // Fishdex (swim): bob badan nyaris nol (±1,5px napas pelan saja).
+    // still (slot shop HUD): DIAM total — HUD di-rebuild tiap koin
+    // berubah, tween drift/bob yang restart bikin slot goyang tiap
+    // koin diambil (Kenichi 2026-12-29).
     const bob = swim ? 1.5 : 5 + (phase % 3);
     if (swim) c.setY(y + bob);
-    this.scene.tweens.add({ targets: c, y: y - bob, duration: swim ? 1600 : 1500 + phase * 120, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 150 });
-    if (swim) {
+    if (!still) this.scene.tweens.add({ targets: c, y: y - bob, duration: swim ? 1600 : 1500 + phase * 120, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 150 });
+    if (still) {
+      // diam: tanpa bob, tanpa drift, tanpa tilt
+    } else if (swim) {
       // Renang TERLIHAT di tempat, badan ANTI GOYANG (Kenichi): arah hadap
       // tetap, TANPA balik arah, TANPA drift x, TANPA tilt rig, TANPA
       // squash badan. Gerak renang murni dari wag ekor ±16°, paddle sirip
@@ -644,7 +670,7 @@ export class OddquariumUI {
   _shopSlot(L, x, y, { icon, entry, label, price, locked, lockLabel, affordable, onTap, keyPieces }) {
     const c = this.scene.add.container(x, y);
     c.add(this._img(0, 0, locked ? 'ui-slot-locked' : 'ui-slot', 78, 102));
-    if (entry) c.add(this._actor(entry, 0, -16, 62, { locked, maxH: 54 }));
+    if (entry) c.add(this._actor(entry, 0, -16, 62, { locked, maxH: 54, still: true }));
     else if (icon) c.add(this._img(0, -16, icon, 52, 52, locked ? { tint: 0x8a9aa2 } : {}));
     if (locked) {
       c.add(this._img(24, -40, 'ui-gembok', 30, 30)); // tanpa tulisan Stage (Kenichi)
