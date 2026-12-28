@@ -158,12 +158,12 @@ export const FISH_CATALOG = [
   { id: 'lampu', name: 'Ikan Lampu Meja', rarity: 'Rare', price: 400, unlockStage: 3, frame: 'rare',
     cerita: 'Menyala paling terang saat perutnya kenyang. Kap lampunya dibuka lebar-lebar, bangga sekali.',
     hint: 'Capai Stage 3 untuk menyalakan kartu ikan bercahaya ini.', stat: 'Koin gold bercahaya · nafsu besar',
-    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-redup.webp'],
+    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-terang.webp'],
     blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 3,
     layout: { canvas: [1410, 755], center: [453, 378], parts: [
-      [286, 286, 940, 510, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
+      [286, 286, 905, 535, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
       [174, 222, 208, 545, 0.82, 0.05], [1158, 681, 579, 341, 0.5, 0.5],
-      [120, 171, 940, 510, 0.5, 0.62, 45] // bohlam di dalam bolongan kap,
+      [392, 392, 905, 535, 0.5, 0.5] // bola cahaya original di dalam kap
     ] } },
   { id: 'celengan', name: 'Ikan Celengan', rarity: 'Epic', price: 800, unlockStage: 4, frame: 'epic',
     cerita: 'Makan lewat slot di kepalanya dan menabung koin di dalam badan. Penuh? Burst seperti pesta tabungan!',
@@ -261,7 +261,7 @@ export const FISH_GROWTH_STAGES = [
 const FISH_STAGE_PARTS = {
   sendok: ['tail', 'fin', 'body'],
   jam: ['tail', 'body', 'fin', 'hand-short', 'hand-long'],
-  lampu: ['glow', 'tail', 'fin', 'body', 'bulb-dim'],
+  lampu: ['glow', 'tail', 'fin', 'body', 'bulb-bright'],
   celengan: ['tail', 'fill50', 'body', 'fin'],
   koper: ['tail', 'interior', 'body', 'puller', 'fin'],
 };
@@ -296,6 +296,17 @@ export function fishStageEntry(entry, stageId) {
   // dengan cast.js) — geometri dewasa bikin buntut keluar-keluar.
   if (entry.id === 'sendok' && stageId === 'anak') {
     layout.parts[0] = [605, 315, 87, 202, 0.46, 0.5];
+  }
+  // Lampu original: lebar badan asli per tahap + bola cahaya di
+  // bolongan kap tahap itu (sama LAMPU_STAGE cast.js).
+  if (entry.id === 'lampu') {
+    const ls = { anak: [1259, 935, 512, 88], dewasa: [1158, 905, 535, 98],
+                 raja: [1275, 955, 502, 82] }[stageId];
+    if (ls) {
+      layout.parts[3][0] = ls[0];
+      layout.parts[0][2] = ls[1]; layout.parts[0][3] = ls[2];
+      layout.parts[4] = [4 * ls[3], 4 * ls[3], ls[1], ls[2], 0.5, 0.5];
+    }
   }
   return { ...entry, layout, stageId,
     parts: FISH_STAGE_ROLE[entry.id].map(r => `fishdex-stage/${r}.webp`),

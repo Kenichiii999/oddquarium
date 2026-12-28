@@ -70,6 +70,16 @@ const BODY_H = {
   koper: { anak: 542, dewasa: 552, raja: 534 },
 };
 
+// Lampu original (Kenichi 2026-12-29 "Udh ikutin ini aja"): bulb =
+// bola cahaya menyala di dalam bolongan kap, tanpa drat/filamen.
+// Per tahap: lebar badan asli + pusat/radius bola (master px);
+// sprite orb persegi 4r terpotong rim kap (scripts/build_lampu_orb.py).
+const LAMPU_STAGE = {
+  anak: { bodyW: 1259, orb: [935, 512, 88] },
+  dewasa: { bodyW: 1158, orb: [905, 535, 98] },
+  raja: { bodyW: 1275, orb: [955, 502, 82] },
+};
+
 // Sirip atas Sendok/Jam/Lampu menyatu di sprite badan utuh dan DIAM
 // (Kenichi 2026-12-29: versi part dorsal gerak malah rusak, di-revert
 // ke sebelum diganti-ganti; scripts/build_revert_dorsal.py).
@@ -107,13 +117,13 @@ const DEFS = {
   lampu: {
     factor: 1.0, canvasW: 1410, center: [453, 340], mouth: [950, 477],
     parts: [
-      P('glow', 'glow', 286, 286, 940, 510, 0.5, 0.5, { alpha: 0.5 }),
+      P('glow', 'glow', 286, 286, 905, 535, 0.5, 0.5, { alpha: 0.5 }),
       P('tail', 'tail', 463, 375, 174, 419, 0.92, 0.52),
       P('fin', 'fin', 174, 222, 208, 545, 0.82, 0.05),
       P('body', null, 1158, 681, 579, 341, 0.5, 0.5),
-      // bohlam DI DALAM bolongan kap (Kenichi 2026-12-29: sebelumnya
-      // menggantung di luar rim kap); mulut tetap 950,477.
-      P('bulb', 'bulb-dim', 120, 171, 940, 510, 0.5, 0.62, { angle: 45 }),
+      // bola cahaya di dalam bolongan kap (sprite original Kenichi
+      // 2026-12-29); geometri per tahap di LAMPU_STAGE, mulut 950,477.
+      P('bulb', 'bulb-dim', 392, 392, 905, 535, 0.5, 0.5),
     ],
   },
   celengan: {
@@ -254,6 +264,14 @@ export function createCast(scene, opts = {}) {
         let pw = p.w, ph = p.h, ox = p.ox, oy = p.oy, px = p.px, py = p.py;
         if (fish.type === 'sendok' && fish.stage === 'anak' && p.r === 'tail') {
           pw = 605; ph = 315; ox = 0.46; oy = 0.5; px = 87; py = 202;
+        }
+        // Lampu: lebar badan asli per tahap (kap tidak ketarik) +
+        // bola cahaya di pusat bolongan kap tahap itu.
+        if (fish.type === 'lampu') {
+          const ls = LAMPU_STAGE[fish.stage];
+          if (p.r === 'body') pw = ls.bodyW;
+          if (p.r === 'bulb' || p.r === 'glow') { px = ls.orb[0]; py = ls.orb[1]; }
+          if (p.r === 'bulb') { pw = 4 * ls.orb[2]; ph = 4 * ls.orb[2]; }
         }
         img.setOrigin(ox, oy)
           .setPosition((px - def.center[0]) * s, (py - def.center[1]) * s)
