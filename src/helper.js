@@ -245,6 +245,8 @@ export function createHelpers(scene, opts = {}) {
     const mouthY = sapu.outer.y + 17;
     const done = () => {
       collected += 1;
+      const mouthX = sapu.outer.x + sapu.facing * 50;
+      const mouthY = sapu.outer.y + 17;
       sparkle(mouthX, mouthY, 11);
       // Jangan destroy obj di sini: main menganimasikan koin terbang ke
       // HUD lalu mengkredit nilainya. Posisi mulut dicatat di coin.x/y.
@@ -254,9 +256,28 @@ export function createHelpers(scene, opts = {}) {
       opts.onCoin?.(coin.value ?? 10, coin);
     };
     if (!obj) { done(); return; }
+    // Keisep bertahap, BUKAN magnet (Kenichi 2026-12-29): koin meluncur
+    // pelan ke mulut sambil bergoyang + terangkat sedikit, baru menyusut
+    // di ujung saat benar-benar masuk mulut. Mulut mengikuti Sapu.
+    const startX = obj.x, startY = obj.y;
+    const baseSX = obj.scaleX, baseSY = obj.scaleY, baseAngle = obj.angle;
+    const prog = { t: 0 };
     scene.tweens.add({
-      targets: obj, x: mouthX, y: mouthY, scaleX: 0.08, scaleY: 0.08,
-      angle: 260, duration: 330, ease: 'Quad.easeIn', onComplete: done,
+      targets: prog, t: 1, duration: 700, ease: 'Quad.easeIn',
+      onUpdate: () => {
+        const t = prog.t;
+        const mx = sapu.outer.x + sapu.facing * 50;
+        const my = sapu.outer.y + 17;
+        const wob = Math.sin(t * Math.PI * 3) * (1 - t) * 6;
+        obj.x = startX + (mx - startX) * t;
+        obj.y = startY + (my - startY) * t - Math.sin(t * Math.PI) * 10 + wob;
+        const shrink = t < 0.55 ? 1 : 1 - ((t - 0.55) / 0.45) * 0.9;
+        obj.scaleX = baseSX * shrink;
+        obj.scaleY = baseSY * shrink;
+        obj.angle = baseAngle + Math.sin(t * Math.PI * 2) * 14 * (1 - t);
+        coin.x = obj.x; coin.y = obj.y;
+      },
+      onComplete: done,
     });
   }
 
@@ -356,7 +377,10 @@ export function createHelpers(scene, opts = {}) {
     const nearPellet = (opts.getPellets?.() || []).find((p) => p && !p.dead
       && Math.abs(p.x - sapu.outer.x) < 120 && p.y > floorY - 190);
     if (target) {
-      sapu.tx = clamp(tp.x - sapu.facing * 48, bounds.left, bounds.right);
+      // Berhenti sebelum koin (mulut 28px dari koin), lalu koin keisep
+      // masuk — bukan Sapu menabrak / koin ketarik magnet dari jauh.
+      const dirToCoin = tp.x >= sapu.outer.x ? 1 : -1;
+      sapu.tx = clamp(tp.x - dirToCoin * 78, bounds.left, bounds.right);
       sapu.ty = floorY;
       if (Math.abs(tp.x - sapu.outer.x) > 28) turn(sapu, tp.x >= sapu.outer.x ? 1 : -1);
     } else if (nearPellet) {
@@ -392,10 +416,12 @@ export function createHelpers(scene, opts = {}) {
         .setDepth(depth + 16);
       scene.tweens.add({ targets: p, x: mx, y: my, alpha: 0, duration: 300, onComplete: () => p.destroy() });
     }
-    // sedot koin yang sudah dekat mulut di dasar
+    // Sedot hanya koin di DEPAN mulut yang sudah dekat (bukan magnet
+    // segala arah): koin di belakang badan tidak ketarik menembus Sapu.
     if (target && tp.y > floorY - 70) {
       const mouthX = sapu.outer.x + sapu.facing * 50;
-      if (Math.hypot(tp.x - mouthX, tp.y - (sapu.outer.y + 17)) < 72 * Math.max(1, strength.sapu)) {
+      const inFront = (tp.x - sapu.outer.x) * sapu.facing > 10;
+      if (inFront && Math.hypot(tp.x - mouthX, tp.y - (sapu.outer.y + 17)) < 58) {
         collectCoin(target);
       }
     }
