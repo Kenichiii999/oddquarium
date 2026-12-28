@@ -168,7 +168,42 @@ def upload_one(entry, add_surrogate):
     raise RuntimeError(f"upload gagal {entry['rel']}: {last_err}")
 
 
-def deploy(root, entries, verify=True):
+def changed_only(mod, entries):
+    """Bandingkan sha lokal vs tree deployment production terakhir.
+
+    Tree live terbungkus folder root "src/" (outputDirectory "."),
+    jadi prefix itu dibuang sekali: src/assets/... -> assets/...,
+    src/src/cast.js -> src/cast.js. Return subset entries yang
+    berubah/baru saja yang perlu di-upload (hemat kuota upload).
+    """
+    d = mod.api_call(
+        "GET", f"/v6/deployments?app={PROJECT}&limit=1&target=production")
+    deps = d.get("deployments") or []
+    if not deps:
+        print("changed-only: tidak ada deployment sebelumnya, upload semua")
+        return entries
+    tree = mod.api_call("GET", f"/v6/deployments/{deps[0]['uid']}/files")
+    live = {}
+
+    def walk(nodes, prefix=""):
+        for n in nodes or []:
+            p = f"{prefix}{n['name']}"
+            if n.get("type") == "directory":
+                walk(n.get("children"), p + "/")
+            else:
+                live[p[4:] if p.startswith("src/") else p] = n.get("uid")
+
+    walk(tree)
+    changed = [e for e in entries if live.get(e["rel"]) != e["sha"]]
+    removed = [k for k in live if k not in {e["rel"] for e in entries}]
+    print(f"changed-only vs {deps[0]['uid']}: {len(changed)} berubah/baru "
+          f"dari {len(entries)} file, {len(removed)} terhapus dari live")
+    for e in changed:
+        print(f"  upload {e['rel']}")
+    return changed
+
+
+def deploy(root, entries, verify=True, changed=False):
     assert PROJECT not in FORBIDDEN_PROJECTS
     mod, add_surrogate = load_vercel_helper()
 
@@ -176,15 +211,16 @@ def deploy(root, entries, verify=True):
     user = mod.api_call("GET", "/v2/user")
     print("token OK, user:", (user.get("user") or {}).get("username"))
 
-    print(f"upload {len(entries)} file via Files API ...")
+    to_upload = changed_only(mod, entries) if changed else entries
+    print(f"upload {len(to_upload)} file via Files API ...")
     done = 0
     with ThreadPoolExecutor(max_workers=6) as pool:
-        futures = {pool.submit(upload_one, e, add_surrogate): e for e in entries}
+        futures = {pool.submit(upload_one, e, add_surrogate): e for e in to_upload}
         for fut in as_completed(futures):
             fut.result()  # raise -> deploy batal, belum ada deployment dibuat
             done += 1
-            if done % 50 == 0 or done == len(entries):
-                print(f"  {done}/{len(entries)}")
+            if done % 50 == 0 or done == len(to_upload):
+                print(f"  {done}/{len(to_upload)}")
     print("semua file ter-upload")
 
     body = {
@@ -270,6 +306,8 @@ def main():
                     help="deploy sungguhan (tanpa flag ini: dry-run, tanpa network)")
     ap.add_argument("--skip-verify", action="store_true",
                     help="lewati fetch verifikasi setelah READY")
+    ap.add_argument("--changed-only", action="store_true",
+                    help="upload hanya file berubah vs deployment terakhir")
     args = ap.parse_args()
 
     root = os.path.abspath(os.path.expanduser(args.root))
@@ -289,7 +327,8 @@ def main():
         print("\nDRY-RUN selesai, TIDAK ada yang di-deploy. "
               "Deploy sungguhan: tambah --deploy (setelah integrasi koordinator).")
         return 0
-    return deploy(root, entries, verify=not args.skip_verify)
+    return deploy(root, entries, verify=not args.skip_verify,
+                  changed=args.changed_only)
 
 
 if __name__ == "__main__":
