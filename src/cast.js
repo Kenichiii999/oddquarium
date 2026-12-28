@@ -116,12 +116,14 @@ const DEFS = {
   lampu: {
     factor: 1.0, canvasW: 1410, center: [453, 340], mouth: [950, 477],
     parts: [
-      P('glow', 'glow', 286, 286, 950, 477, 0.5, 0.5, { alpha: 0.5 }),
+      P('glow', 'glow', 286, 286, 940, 510, 0.5, 0.5, { alpha: 0.5 }),
       P('tail', 'tail', 463, 375, 174, 419, 0.92, 0.52),
       P('fin', 'fin', 174, 222, 208, 545, 0.82, 0.05),
       P('dorsal', 'dorsal', 1158, 681, 301, 395, 0.26, 0.58),
       P('body', null, 1158, 681, 579, 341, 0.5, 0.5),
-      P('bulb', 'bulb-dim', 110, 157, 950, 477, 0.5, 0.62, { angle: -35 }),
+      // bohlam DI DALAM bolongan kap (Kenichi 2026-12-29: sebelumnya
+      // menggantung di luar rim kap); mulut tetap 950,477.
+      P('bulb', 'bulb-dim', 120, 171, 940, 510, 0.5, 0.62, { angle: 45 }),
     ],
   },
   celengan: {
@@ -654,8 +656,9 @@ export function createCast(scene, opts = {}) {
       }
       const dorsal = fish.parts.dorsal;
       // Jam Anak: fin atas TIDAK digerakkan (di atasnya lonceng alarm,
-      // Kenichi 2026-12-29). Lainnya goyang halus +-3,2 derajat saja +
-      // skirt pangkal (build_dorsal_skirt.py) supaya tidak putus.
+      // Kenichi 2026-12-29). Lainnya goyang halus +-3,2 derajat dengan
+      // sprite fin bersih siluet ketat (build_dorsal_clean.py, tanpa
+      // skirt smear biru kotor).
       if (dorsal) dorsal.rotation = dorsal.baseAngle
         + (fish.type === 'jam' && fish.stage === 'anak'
           ? 0 : Math.sin(fish.phase - 0.5) * 0.055);

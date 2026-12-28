@@ -161,9 +161,9 @@ export const FISH_CATALOG = [
     parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-sirip-punggung.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-redup.webp'],
     blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 4,
     layout: { canvas: [1410, 755], center: [453, 378], parts: [
-      [286, 286, 950, 477, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
+      [286, 286, 940, 510, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
       [174, 222, 208, 545, 0.82, 0.05], [1158, 681, 301, 395, 0.26, 0.58], [1158, 681, 579, 341, 0.5, 0.5],
-      [110, 157, 950, 477, 0.5, 0.62, -35],
+      [120, 171, 940, 510, 0.5, 0.62, 45] // bohlam di dalam bolongan kap,
     ] } },
   { id: 'celengan', name: 'Ikan Celengan', rarity: 'Epic', price: 800, unlockStage: 4, frame: 'epic',
     cerita: 'Makan lewat slot di kepalanya dan menabung koin di dalam badan. Penuh? Burst seperti pesta tabungan!',
@@ -508,8 +508,8 @@ export class OddquariumUI {
         } else if (swim && /sirip-punggung/.test(partPath)
           && !(entry.id === 'jam' && entry.stageId === 'anak')) {
           // Jam Anak fin atas diam (lonceng di atasnya, Kenichi
-          // 2026-12-29). Ikan lain +-3,5 derajat + skirt pangkal supaya
-          // tidak putus; helper tetap +-8 (part sirip asli terpisah).
+          // 2026-12-29). Ikan lain +-3,5 derajat sprite fin bersih
+          // siluet ketat; helper tetap +-8 (part sirip asli terpisah).
           const amp = /helper/.test(partPath) ? 8 : 3.5;
           const a0 = im.angle; im.setAngle(a0 - amp);
           this.scene.tweens.add({ targets: im, angle: a0 + amp, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.easeInOut', delay: phase * 80 });
@@ -671,6 +671,15 @@ export class OddquariumUI {
     const c = this.scene.add.container(x, y);
     c.add(this._img(0, 0, locked ? 'ui-slot-locked' : 'ui-slot', 78, 102));
     if (entry) c.add(this._actor(entry, 0, -16, 62, { locked, maxH: 54, still: true }));
+    else if (keyPieces) {
+      // Kunci hanya muncul bagian yang SUDAH dibeli (Kenichi 2026-12-29):
+      // beli 1 -> kepala saja, beli 2 -> kepala+batang, beli 3 -> utuh.
+      // Potongan berikutnya TIDAK ditampilkan. Tiap potongan satu canvas
+      // 512x256 yang sama, jadi cukup ditumpuk pada posisi/ukuran sama.
+      ['kepala', 'batang', 'gigi'].forEach((part, i) => {
+        if (keyPieces[i]) c.add(this._img(0, -16, `ui-key-${part}`, 68, 34));
+      });
+    }
     else if (icon) c.add(this._img(0, -16, icon, 52, 52, locked ? { tint: 0x8a9aa2 } : {}));
     if (locked) {
       c.add(this._img(24, -40, 'ui-gembok', 30, 30)); // tanpa tulisan Stage (Kenichi)
@@ -681,8 +690,7 @@ export class OddquariumUI {
       if (!affordable) c.setAlpha(0.72);
     }
     // label bawah slot dihapus (Kenichi: elemen hijau bawah HUD)
-    if (keyPieces) { // progres 3 potongan: pip emas = sudah dibeli (ikon potongan
-      // berikutnya tampil besar di tengah slot; siluet part terlalu tipis di ukuran ini)
+    if (keyPieces) { // progres 3 potongan: pip emas = sudah dibeli
       c.add(this._pill(0, 64, 78, 30, 0xfff3da, 0.95));
       keyPieces.forEach((owned, i) => {
         const dot = this.scene.add.graphics();
@@ -727,8 +735,7 @@ export class OddquariumUI {
     }
     const pieces = s.keyPieces || [false, false, false];
     const nextPiece = pieces.findIndex(p => !p);
-    slots.push({ icon: nextPiece >= 0 ? `ui-key-${['kepala', 'batang', 'gigi'][nextPiece]}` : 'ui-key-utuh',
-      label: 'Kunci Emas', keyPieces: pieces, price: s.keyPrice ?? KEY_PRICE[clampStage(s.stage) - 1][Math.max(0, nextPiece)],
+    slots.push({ label: 'Kunci Emas', keyPieces: pieces, price: s.keyPrice ?? KEY_PRICE[clampStage(s.stage) - 1][Math.max(0, nextPiece)],
       locked: nextPiece < 0, lockLabel: 'Lengkap!',
       onTap: () => this._call('onBuyKeyPiece', nextPiece) });
     const slotW = 88, x0 = 640 - (slots.length * slotW) / 2 + slotW / 2;
