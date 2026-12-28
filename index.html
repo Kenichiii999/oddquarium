@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#062a3a">
+<title>Oddquarium — Akuarium Rumah</title>
+<link rel="icon" type="image/webp" href="assets/favicon.webp">
+<link rel="apple-touch-icon" href="assets/favicon.webp">
+<style>
+  @font-face {
+    font-family: 'Fredoka';
+    src: url('assets/ui/font/Fredoka-latin.woff2') format('woff2');
+    font-weight: 400 700; font-display: swap;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; height: 100dvh; overflow: hidden; background: #062a3a;
+    overscroll-behavior: none; touch-action: none; position: fixed; inset: 0;
+    font-family: 'Fredoka', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #wrap { position: fixed; inset: 0; width: 100%; height: 100dvh;
+    background: linear-gradient(#173d4f 0 8%, #86c6e8 8% 92%, #e8d9ae 92% 100%); }
+  #wrap:fullscreen { width: 100%; height: 100%; }
+  #game { position: absolute; inset: 0; }
+  #game canvas { display: block; margin: 0 auto; touch-action: none; }
+  #loading { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column;
+    gap: 12px; align-items: center; justify-content: center; color: #eaf9ff; text-align: center;
+    font-weight: 700; font-size: 22px; text-shadow: 0 2px 8px rgba(0,0,0,.6); pointer-events: none; }
+  #loading .ikan { font-size: 54px; animation: renang 1.2s ease-in-out infinite; }
+  @keyframes renang { 0%,100% { transform: translateX(-16px); } 50% { transform: translateX(16px) scaleX(-1); } }
+  /* Prompt fullscreen awal (landscape HP): bar browser bikin canvas kecil. */
+  #fsPrompt { display: none; }
+  @media (orientation: landscape) and (max-height: 600px) {
+    #fsPrompt.show { display: flex; position: absolute; inset: 0; z-index: 30;
+      flex-direction: column; gap: 10px; align-items: center; justify-content: center;
+      background: rgba(4, 32, 46, .55); color: #eaf9ff; text-align: center; padding: 20px; }
+    #fsPrompt .big { font-size: 24px; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+    #fsPrompt small { color: #d8f4ff; font-size: 15px; font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+    #fsPrompt button { font-family: inherit; border: 3px solid #ffd97a; background: rgba(122, 82, 8, .96);
+      color: #fff8e1; border-radius: 999px; padding: 14px 30px; font-size: 20px; font-weight: 700;
+      cursor: pointer; touch-action: manipulation; box-shadow: 0 6px 24px rgba(0,0,0,.45);
+      animation: denyut 1.4s ease-in-out infinite; }
+    #fsPrompt .nanti { border: none; background: transparent; color: #bfeefb; font-size: 15px;
+      font-weight: 600; padding: 6px 12px; box-shadow: none; animation: none; text-decoration: underline; }
+  }
+  @keyframes denyut { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+  #rotatePrompt { display: none; }
+  @media (orientation: portrait) and (max-width: 900px) {
+    #rotatePrompt { display: flex; position: absolute; inset: 0; z-index: 20;
+      flex-direction: column; gap: 14px; align-items: center; justify-content: center;
+      background: rgba(4, 32, 46, .88); color: #eaf9ff; text-align: center; padding: 24px; }
+    #rotatePrompt .icon { font-size: 64px; animation: putar 1.6s ease-in-out infinite; }
+    #rotatePrompt p { font-size: 21px; font-weight: 700; line-height: 1.35; }
+    #rotatePrompt small { color: #bfeefb; font-size: 15px; }
+  }
+  @keyframes putar { 0%,100% { transform: rotate(0deg); } 50% { transform: rotate(90deg); } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="game"></div>
+  <div id="loading"><div class="ikan">🐠</div><div>Oddquarium lagi disiapin…</div></div>
+  <div id="fsPrompt">
+    <div class="big">⛶ Tap Fullscreen biar layarnya penuh</div>
+    <small>Bar browser hilang, aquarium jadi sebesar layar HP.</small>
+    <button id="fsPromptBtn" type="button">⛶ Fullscreen</button>
+    <button id="fsPromptLater" class="nanti" type="button">nanti aja</button>
+  </div>
+  <div id="rotatePrompt">
+    <div class="icon">📱</div>
+    <p>Putar HP ke landscape ya!</p>
+    <small>Aquarium-nya lebar, biar tampilannya penuh dan lega.</small>
+  </div>
+</div>
+<script>
+  // Fullscreen prompt + kunci landscape + cegah scroll/zoom. Tanpa panel demo.
+  (function () {
+    var wrap = document.getElementById('wrap');
+    var prompt = document.getElementById('fsPrompt');
+    var promptDismissed = false;
+    function isFs() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+    function isLandscapePhone() { return window.innerWidth > window.innerHeight && window.innerHeight <= 600; }
+    function syncPrompt() { prompt.classList.toggle('show', !isFs() && !promptDismissed && isLandscapePhone()); }
+    function forceResize() {
+      [0, 60, 180, 350, 700].forEach(function (ms) {
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, ms);
+      });
+    }
+    function enterFs() {
+      var el = wrap;
+      var req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (!req) { el = document.documentElement; req = el.requestFullscreen || el.webkitRequestFullscreen; }
+      if (!req) { promptDismissed = true; syncPrompt(); return; }
+      var done = function () {
+        if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+        syncPrompt(); forceResize();
+      };
+      try {
+        var p = req.call(el, { navigationUI: 'hide' });
+        if (p && p.then) p.then(done).catch(function () {
+          try { var q = req.call(el); if (q && q.then) q.then(done).catch(done); else done(); }
+          catch (e) { done(); }
+        }); else done();
+      } catch (e) { try { req.call(el); } catch (e2) {} done(); }
+    }
+    document.getElementById('fsPromptBtn').addEventListener('click', enterFs);
+    prompt.addEventListener('click', function (e) { if (e.target === prompt) enterFs(); });
+    document.getElementById('fsPromptLater').addEventListener('click', function () {
+      promptDismissed = true; syncPrompt();
+    });
+    window.OddquariumShell = { enterFullscreen: enterFs, isFullscreen: isFs };
+    syncPrompt();
+    window.addEventListener('resize', syncPrompt);
+    document.addEventListener('fullscreenchange', function () { syncPrompt(); forceResize(); });
+    document.addEventListener('webkitfullscreenchange', function () { syncPrompt(); forceResize(); });
+    document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+    document.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+    window.addEventListener('orientationchange', function () {
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 120);
+    });
+  })();
+</script>
+<script src="assets/vendor/phaser.min.js"></script>
+<script type="module">
+  // Boot Adventure 1.0.1: src/main.js (core+cast+helper+monster+ui+audio).
+  const loading = document.getElementById('loading');
+  const config = {
+    type: Phaser.AUTO, parent: 'game', width: 1280, height: 720,
+    backgroundColor: '#86c6e8',
+    scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH, width: 1280, height: 720 },
+    render: { antialias: true, roundPixels: false },
+    fps: { target: 60, smoothStep: false }, // delta asli: clock/tween real-time walau fps rendah
+  };
+  try { await document.fonts.load('700 32px Fredoka'); await document.fonts.load('600 20px Fredoka'); } catch (e) {}
+  try {
+    const { boot } = await import('./src/main.js');
+    await boot(config); // overlay dicabut Scene.create() sesudah preload
+  } catch (e) {
+    console.error('[boot] gagal memulai Oddquarium:', e);
+    loading.innerHTML = '<div class="ikan">🐠</div><div>Gagal memuat game — coba muat ulang ya.</div>';
+  }
+</script>
+</body>
+</html>
