@@ -158,12 +158,12 @@ export const FISH_CATALOG = [
   { id: 'lampu', name: 'Ikan Lampu Meja', rarity: 'Rare', price: 400, unlockStage: 3, frame: 'rare',
     cerita: 'Menyala paling terang saat perutnya kenyang. Kap lampunya dibuka lebar-lebar, bangga sekali.',
     hint: 'Capai Stage 3 untuk menyalakan kartu ikan bercahaya ini.', stat: 'Koin gold bercahaya · nafsu besar',
-    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-ekor.webp', 'cast/lampu/dewasa-sirip-renang.webp', 'cast/lampu/dewasa-badan.webp', 'cast/lampu/dewasa-bohlam-terang.webp'],
-    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 3,
-    layout: { canvas: [1410, 755], center: [453, 378], parts: [
-      [286, 286, 905, 535, 0.5, 0.5, 0, 0.5], [463, 375, 174, 419, 0.92, 0.52],
-      [174, 222, 208, 545, 0.82, 0.05], [1158, 681, 579, 341, 0.5, 0.5],
-      [392, 392, 905, 535, 0.5, 0.5] // bola cahaya original di dalam kap
+    // Sprite UTUH NYALA tanpa sinar luar (disetujui Kenichi 2026-12-29);
+    // Fishdex/shop selalu NYALA, gameplay idle MATI. Glow alpha 0.
+    parts: ['cast/lampu/dewasa-cahaya.webp', 'cast/lampu/dewasa-badan.webp'],
+    blink: 'cast/lampu/dewasa-badan-mata-tertutup.webp', bodyIndex: 1,
+    layout: { canvas: [1024, 480], center: [512, 240], parts: [
+      [300, 300, 880, 305, 0.5, 0.5, 0, 0], [1024, 480, 512, 240, 0.5, 0.5],
     ] } },
   { id: 'celengan', name: 'Ikan Celengan', rarity: 'Epic', price: 800, unlockStage: 4, frame: 'epic',
     cerita: 'Makan lewat slot di kepalanya dan menabung koin di dalam badan. Penuh? Burst seperti pesta tabungan!',
@@ -261,14 +261,14 @@ export const FISH_GROWTH_STAGES = [
 const FISH_STAGE_PARTS = {
   sendok: ['tail', 'fin', 'body'],
   jam: ['tail', 'body', 'fin', 'hand-short', 'hand-long'],
-  lampu: ['glow', 'tail', 'fin', 'body', 'bulb-bright'],
+  lampu: ['glow', 'body'],
   celengan: ['tail', 'fill50', 'body', 'fin'],
   koper: ['tail', 'interior', 'body', 'puller', 'fin'],
 };
 const FISH_STAGE_ROLE = {
   sendok: ['ekor', 'sirip-renang', 'badan'],
   jam: ['ekor', 'badan', 'sirip-renang', 'jarum', 'jarum'],
-  lampu: ['cahaya', 'ekor', 'sirip-renang', 'badan', 'bohlam'],
+  lampu: ['cahaya', 'badan'],
   celengan: ['ekor', 'isi', 'badan', 'sirip-renang'],
   koper: ['ekor', 'interior', 'badan', 'puller', 'sirip-renang'],
 };
@@ -276,7 +276,7 @@ const FISH_STAGE_ROLE = {
 const FISH_BODY_H_RATIO = {
   sendok: { anak: 424 / 403, dewasa: 1, raja: 464 / 403 },
   jam: { anak: 1001 / 1069, dewasa: 1, raja: 1021 / 1069 },
-  lampu: { anak: 686 / 681, dewasa: 1, raja: 685 / 681 },
+  lampu: { anak: 464 / 480, dewasa: 1, raja: 476 / 480 },
   celengan: { anak: 385 / 376, dewasa: 1, raja: 370 / 376 },
   koper: { anak: 542 / 552, dewasa: 1, raja: 534 / 552 },
 };
@@ -297,16 +297,11 @@ export function fishStageEntry(entry, stageId) {
   if (entry.id === 'sendok' && stageId === 'anak') {
     layout.parts[0] = [605, 315, 87, 202, 0.46, 0.5];
   }
-  // Lampu original: lebar badan asli per tahap + bola cahaya di
-  // bolongan kap tahap itu (sama LAMPU_STAGE cast.js).
+  // Lampu sprite utuh original: glow di pusat bulb kap per tahap
+  // (sama LAMPU_STAGE cast.js); badan utuh tidak diubah.
   if (entry.id === 'lampu') {
-    const ls = { anak: [1259, 935, 512, 88], dewasa: [1158, 905, 535, 98],
-                 raja: [1275, 955, 502, 82] }[stageId];
-    if (ls) {
-      layout.parts[3][0] = ls[0];
-      layout.parts[0][2] = ls[1]; layout.parts[0][3] = ls[2];
-      layout.parts[4] = [4 * ls[3], 4 * ls[3], ls[1], ls[2], 0.5, 0.5];
-    }
+    const ls = { anak: [880, 300], dewasa: [880, 305], raja: [925, 360] }[stageId];
+    if (ls) { layout.parts[0][2] = ls[0]; layout.parts[0][3] = ls[1]; }
   }
   return { ...entry, layout, stageId,
     parts: FISH_STAGE_ROLE[entry.id].map(r => `fishdex-stage/${r}.webp`),
@@ -667,8 +662,13 @@ export class OddquariumUI {
   }
   _shopSlot(L, x, y, { icon, entry, label, price, locked, lockLabel, affordable, onTap, keyPieces }) {
     const c = this.scene.add.container(x, y);
-    c.add(this._img(0, 0, locked ? 'ui-slot-locked' : 'ui-slot', 78, 102));
-    if (entry) c.add(this._actor(entry, 0, -16, 62, { locked, maxH: 54, still: true }));
+    // Semua slot HUD: latar slot KOSONG saja. ui-slot-locked sudah ada
+    // gambar ikan "?" baked di dalamnya, jadi siluet ikan belum kebuka
+    // / kunci / telur terkunci menimpa gambar "?" itu (Kenichi
+    // 2026-12-29, semua stage). Terkunci cukup gembok di pojok.
+    c.add(this._img(0, 0, 'ui-slot', 78, 102));
+    if (entry) c.add(this._actor(entry, 0, -16, locked ? 56 : 62,
+      { locked, maxH: locked ? 46 : 54, still: true }));
     else if (keyPieces) {
       // Kunci hanya muncul bagian yang SUDAH dibeli (Kenichi 2026-12-29):
       // beli 1 -> kepala saja, beli 2 -> kepala+batang, beli 3 -> utuh.

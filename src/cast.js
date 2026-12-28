@@ -48,7 +48,7 @@ const PART_SUFFIX = {
   sendok: ['body', 'blink', 'eat', 'tail', 'fin'],
   jam: ['body', 'blink', 'tail', 'fin', 'hand-long', 'hand-short',
         'left-body', 'left-blink', 'left-tail', 'left-fin', 'left-hand-long', 'left-hand-short'],
-  lampu: ['body', 'blink', 'tail', 'fin', 'bulb-dim', 'bulb-bright', 'glow'],
+  lampu: ['body', 'blink', 'glow', 'off'], // sprite UTUH nyala/mati, tanpa part pisah
   celengan: ['body', 'blink', 'tail', 'fin', 'fill0', 'fill25', 'fill50', 'fill75', 'fill100'],
   koper: ['body', 'blink', 'eat', 'interior', 'puller', 'tail', 'fin',
           'left-body', 'left-blink', 'left-eat', 'left-interior', 'left-puller', 'left-tail', 'left-fin'],
@@ -65,19 +65,22 @@ for (const [type, suffixes] of Object.entries(PART_SUFFIX)) {
 const BODY_H = {
   sendok: { anak: 424, dewasa: 403, raja: 464 },
   jam: { anak: 1001, dewasa: 1069, raja: 1021 },
-  lampu: { anak: 686, dewasa: 681, raja: 685 },
+  lampu: { anak: 464, dewasa: 480, raja: 476 }, // tinggi sprite utuh original
   celengan: { anak: 385, dewasa: 376, raja: 370 },
   koper: { anak: 542, dewasa: 552, raja: 534 },
 };
 
-// Lampu original (Kenichi 2026-12-29 "Udh ikutin ini aja"): bulb =
-// bola cahaya menyala di dalam bolongan kap, tanpa drat/filamen.
-// Per tahap: lebar badan asli + pusat/radius bola (master px);
-// sprite orb persegi 4r terpotong rim kap (scripts/build_lampu_orb.py).
+// Lampu = sprite UTUH pasangan NYALA/MATI yang disetujui Kenichi
+// 2026-12-29 ("Oke" preview tanpa sinar): MATI = sprite baru generate
+// transparan (qa/lampu-mati-baru), NYALA = generate dari sprite mati
+// itu lalu sinar/halo luar dihapus (qa/lampu-nyala-tanpa-sinar).
+// Idle = MATI, mulut membuka/makan = NYALA. TIDAK ada orb buatan/
+// part bohlam pisah/glow sinar. Per tahap hanya posisi mulut (pusat
+// bulb di kap), master px canvas sprite utuh 1024 lebar.
 const LAMPU_STAGE = {
-  anak: { bodyW: 1259, orb: [935, 512, 88] },
-  dewasa: { bodyW: 1158, orb: [905, 535, 98] },
-  raja: { bodyW: 1275, orb: [955, 502, 82] },
+  anak: { glow: [880, 300], mouth: [880, 300] },
+  dewasa: { glow: [880, 305], mouth: [880, 305] },
+  raja: { glow: [925, 360], mouth: [925, 360] },
 };
 
 // Sirip atas Sendok/Jam/Lampu menyatu di sprite badan utuh dan DIAM
@@ -115,15 +118,11 @@ const DEFS = {
     ],
   },
   lampu: {
-    factor: 1.0, canvasW: 1410, center: [453, 340], mouth: [950, 477],
+    // sprite utuh original 1024x464/480/476 per tahap (hCorr BODY_H)
+    factor: 1.0, canvasW: 1024, center: [512, 240], mouth: [880, 305],
     parts: [
-      P('glow', 'glow', 286, 286, 905, 535, 0.5, 0.5, { alpha: 0.5 }),
-      P('tail', 'tail', 463, 375, 174, 419, 0.92, 0.52),
-      P('fin', 'fin', 174, 222, 208, 545, 0.82, 0.05),
-      P('body', null, 1158, 681, 579, 341, 0.5, 0.5),
-      // bola cahaya di dalam bolongan kap (sprite original Kenichi
-      // 2026-12-29); geometri per tahap di LAMPU_STAGE, mulut 950,477.
-      P('bulb', 'bulb-dim', 392, 392, 905, 535, 0.5, 0.5),
+      P('glow', 'glow', 300, 300, 880, 305, 0.5, 0.5, { alpha: 0 }), // tanpa sinar luar
+      P('body', null, 1024, 480, 512, 240, 0.5, 0.5),
     ],
   },
   celengan: {
@@ -234,7 +233,7 @@ export function createCast(scene, opts = {}) {
     // Batas air tetap: permukaan y=88 (opts.waterY dari integrasi);
     // badan ikan tidak boleh nembus ke atas permukaan.
     // minY = permukaan + setengah tinggi tampil + margin gelombang.
-    const heightFrac = { sendok: 0.42, jam: 0.85, lampu: 0.55, celengan: 0.45, koper: 0.58 }[spec.type] ?? 0.5;
+    const heightFrac = { sendok: 0.42, jam: 0.85, lampu: 0.47, celengan: 0.45, koper: 0.58 }[spec.type] ?? 0.5;
     fish.minY = Math.max(bounds.top, (opts.waterY ?? 88) + displayW * heightFrac / 2 + 6);
     fish.maxY = Math.min(bounds.bottom, 638 - displayW * heightFrac / 2 - 4);
     root.y = clamp(root.y, fish.minY, fish.maxY);
@@ -265,13 +264,11 @@ export function createCast(scene, opts = {}) {
         if (fish.type === 'sendok' && fish.stage === 'anak' && p.r === 'tail') {
           pw = 605; ph = 315; ox = 0.46; oy = 0.5; px = 87; py = 202;
         }
-        // Lampu: lebar badan asli per tahap (kap tidak ketarik) +
-        // bola cahaya di pusat bolongan kap tahap itu.
-        if (fish.type === 'lampu') {
+        // Lampu sprite utuh: glow cahaya original di pusat bulb kap
+        // tahap itu (badan utuh tidak diubah sama sekali).
+        if (fish.type === 'lampu' && p.r === 'glow') {
           const ls = LAMPU_STAGE[fish.stage];
-          if (p.r === 'body') pw = ls.bodyW;
-          if (p.r === 'bulb' || p.r === 'glow') { px = ls.orb[0]; py = ls.orb[1]; }
-          if (p.r === 'bulb') { pw = 4 * ls.orb[2]; ph = 4 * ls.orb[2]; }
+          px = ls.glow[0]; py = ls.glow[1];
         }
         img.setOrigin(ox, oy)
           .setPosition((px - def.center[0]) * s, (py - def.center[1]) * s)
@@ -330,7 +327,10 @@ export function createCast(scene, opts = {}) {
     fish.mouthVariantOn = mouthOn;
     const blinking = elapsed < fish.blinkUntil && !mouthOn;
     const hasEat = fish.type === 'sendok' || fish.type === 'koper';
-    const suf = mouthOn && hasEat ? 'eat' : blinking ? 'blink' : 'body';
+    // Lampu: idle MATI, mulut membuka/makan NYALA (tanpa sinar luar).
+    // Blink tidak dipakai gameplay Lampu (sprite utuh nyala/mati saja).
+    const suf = fish.type === 'lampu' ? (mouthOn ? 'body' : 'off')
+      : mouthOn && hasEat ? 'eat' : blinking ? 'blink' : 'body';
     const key = `fish-${fish.type}-${fish.stage}-${left ? 'left-' : ''}${suf}`;
     const body = fish.parts.body;
     if (body && body.texture.key !== key) body.setTexture(key);
@@ -346,11 +346,6 @@ export function createCast(scene, opts = {}) {
         if (part) part.setAlpha(1).setVisible(true);
       }
     }
-    if (fish.type === 'lampu' && fish.parts.bulb) {
-      const bright = mouthOn || !!fish.pellet;
-      const bk = `fish-lampu-${fish.stage}-bulb-${bright ? 'bright' : 'dim'}`;
-      if (fish.parts.bulb.texture.key !== bk) fish.parts.bulb.setTexture(bk);
-    }
     if (fish.type === 'celengan' && fish.parts.fill) {
       const fk = `fish-celengan-${fish.stage}-fill${fish.fillLevel}`;
       if (fish.parts.fill.texture.key !== fk) fish.parts.fill.setTexture(fk);
@@ -358,7 +353,8 @@ export function createCast(scene, opts = {}) {
   }
 
   function mouthWorld(fish) {
-    const m = fish.facing < 0 && fish.def.mouthLeft ? fish.def.mouthLeft : fish.def.mouth;
+    const m = fish.type === 'lampu' ? LAMPU_STAGE[fish.stage].mouth
+      : fish.facing < 0 && fish.def.mouthLeft ? fish.def.mouthLeft : fish.def.mouth;
     const mirror = fish.def.partsLeft ? 1 : fish.facing;
     return {
       x: fish.root.x + (m[0] - fish.def.center[0]) * fish.s * mirror,
@@ -713,17 +709,10 @@ export function createCast(scene, opts = {}) {
         const openX = (puller.def.openX - fish.def.center[0]) * fish.s;
         puller.x = lerp(puller.closedX ?? puller.x, openX, fish.mouthOpen);
       }
-      if (fish.type === 'lampu') {
-        if (fish.parts.glow) {
-          const base = 0.48 + fish.mouthOpen * 0.5;
-          fish.parts.glow.alpha = base + Math.sin(elapsed * 2.2 + fish.bobPhase) * 0.13;
-          const gs = 1 + fish.mouthOpen * 0.45;
-          fish.parts.glow.setScale(fish.parts.glow.baseSX * gs, fish.parts.glow.baseSY * gs);
-        }
-        if (fish.parts.bulb) {
-          const bs = 1 + fish.mouthOpen * 0.3;
-          fish.parts.bulb.setScale(fish.parts.bulb.baseSX * bs, fish.parts.bulb.baseSY * bs);
-        }
+      if (fish.type === 'lampu' && fish.parts.glow) {
+        // Tanpa sinar/halo luar (Kenichi 2026-12-29): glow selalu mati,
+        // yang menyala hanya bohlam di sprite NYALA saat mulut membuka.
+        fish.parts.glow.alpha = 0;
       }
       // Sendok saat eat: ekor/sirip layered tetap tampil penuh dan
       // terus wag/paddle (di animasi part di atas), tidak di-fade.
